@@ -3,11 +3,165 @@
 
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  EMPLOYEE
+}
+
+model User {
+  id            String    @id @default(uuid())
+  name          String
+  email         String    @unique
+  password      String
+  avatar        String?
+  phone         String?
+  bio           String?
+  dob           DateTime?
+  githubProfile String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  sessions  Session[]
+
+  memberships    WorkspaceMember[]
+  createdInvites WorkspaceInvite[] @relation("InviteCreator")
+  createdRooms   Room[]
+}
+
+model Session {
+  id               String    @id @default(uuid())
+  userId           String
+  refreshTokenHash String    @unique
+  device           String?
+  ipAddress        String?
+  userAgent        String?
+  expiresAt        DateTime
+  lastActiveAt     DateTime  @default(now())
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members WorkspaceMember[]
+  invites WorkspaceInvite[]
+  rooms   Room[]
+}
+
+model WorkspaceMember {
+  id              String        @id @default(uuid())
+  userId          String
+  workspaceId     String
+  role            WorkspaceRole @default(EMPLOYEE)
+  designation     String?
+  department      String?
+  joinedAt        DateTime      @default(now())
+  createdRooms    Room[]
+  roomMemberships RoomMember[]
+  sentMessages    Message[]
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace       Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId, role])
+  @@index([userId])
+}
+
+model WorkspaceInvite {
+  id          String        @id @default(uuid())
+  workspaceId String
+  createdById String
+  email       String?
+  tokenHash   String        @unique
+  role        WorkspaceRole @default(EMPLOYEE)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("InviteCreator", fields: [createdById], references: [id])
+
+  @@index([workspaceId])
+  @@index([expiresAt])
+}
+
+enum RoomType {
+  PUBLIC
+  PRIVATE
+  DIRECT
+  GROUP_DIRECT
+}
+
+model Room {
+  id                String   @id @default(uuid())
+  workspaceId       String
+  createdByMemberId String
+  name              String?
+  description       String?
+  type              RoomType @default(PUBLIC)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy WorkspaceMember @relation(fields: [createdByMemberId], references: [id])
+
+  members  RoomMember[]
+  messages Message[]
+  user     User?        @relation(fields: [userId], references: [id])
+  userId   String?
+
+  @@index([workspaceId, type])
+}
+
+model RoomMember {
+  id                String @id @default(uuid())
+  roomId            String
+  workspaceMemberId String
+
+  joinedAt   DateTime  @default(now())
+  lastReadAt DateTime?
+
+  room            Room            @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  workspaceMember WorkspaceMember @relation(fields: [workspaceMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, workspaceMemberId])
+  @@index([workspaceMemberId])
+}
+
+model Message {
+  id       String @id @default(uuid())
+  roomId   String
+  senderId String
+  content  String
+
+  editedAt  DateTime?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  room   Room            @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender WorkspaceMember @relation(fields: [senderId], references: [id])
+
+  @@index([roomId, createdAt])
+  @@index([senderId])
 }
