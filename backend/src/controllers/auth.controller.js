@@ -1,4 +1,4 @@
-import  {registerUser} from '../services/auth.service.js'
+import  registerUser from '../services/auth.service.js'
 
 const register = async(req,res,next)=>{
 
@@ -18,3 +18,4 @@ const register = async(req,res,next)=>{
         next(error)
     }
 }
+export default register;

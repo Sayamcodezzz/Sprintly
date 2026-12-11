@@ -1,14 +1,14 @@
-import "dotenv/confiq";
 
-import { PrismaClient } from "@prisma/client";
-import {PrismaPg} from "@prisma/adapter-pg"
+import "dotenv/config";
+import prismaPackage from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+
+const { PrismaClient } = prismaPackage;
 
 const adapter = new PrismaPg({
-    connectionString:process.env.DATABASE_URL,
+    connectionString: process.env.DATABASE_URL,
 });
 
-const prisma = new PrismaClient({
-    adapter,
-})
+const Prisma = new PrismaClient({ adapter });
 
-export default prisma;
+export default Prisma;

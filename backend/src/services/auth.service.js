@@ -1,4 +1,4 @@
-import { Prisma } from "../config/db.js"
+import Prisma from '../config/db.js'
 import bcrypt from 'bcrypt'
 
 const registerUser = async (name, email, password) => {
@@ -49,4 +49,4 @@ const registerUser = async (name, email, password) => {
 }
 
 
-export default registerUser
+export default registerUser;

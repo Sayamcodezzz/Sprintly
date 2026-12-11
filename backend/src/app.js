@@ -1,8 +1,10 @@
-import express, { urlencoded } from 'express'
+import express from 'express'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
 
 import authRoutes from "./routes/auth.routes.js";
+import errorMiddleware from './middleware/error.middleware.js';
+
 const app=express()
 
 
@@ -18,6 +20,7 @@ app.use(
 
 
 app.use("/api/auth", authRoutes);
+app.use(errorMiddleware);
 
 app.get("/health",(req,res)=>{
     res.status(200).json({
