@@ -1,7 +1,8 @@
 import Prisma from '../config/db.js'
 import bcrypt from 'bcrypt'
+import createEmailVerification from "./emailVerification.service.js";
 
-const registerUser = async (name, email, password) => {
+const registerUser = async ({name, email, password}) => {
     const normalisedEmail = email.trim().toLowerCase();
 
     const existingUser = await Prisma.user.findUnique({
@@ -36,7 +37,9 @@ const registerUser = async (name, email, password) => {
             }
         });
 
+        await createEmailVerification(newUser.id, newUser.email);
         return newUser;
+
     } catch (error) {
         if(error.code==="P2002"){
             const duplicateError= new Error('Email is already regitered');

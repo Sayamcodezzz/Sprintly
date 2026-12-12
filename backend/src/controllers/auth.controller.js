@@ -10,8 +10,8 @@ const register = async(req,res,next)=>{
             password
         });
         res.status(201).json({
-            succes:true,
-            mmessage:"Registtration successful",
+            success:true,
+            mmessage:"Registration successful",
             data:user,
         })
     } catch (error) {
