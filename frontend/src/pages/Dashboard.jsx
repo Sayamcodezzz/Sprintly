@@ -18,8 +18,7 @@ import {
   heatmapWeeks,
 } from '../data/dashboardData'
 
-export default function Dashboard() {
-  const [activeNav, setActiveNav] = useState('projects')
+export default function Dashboard({ activeNav = 'projects', onNavigate }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
@@ -28,7 +27,7 @@ export default function Dashboard() {
         <Sidebar
           items={navItems}
           active={activeNav}
-          onNavigate={setActiveNav}
+          onNavigate={onNavigate}
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
         />
