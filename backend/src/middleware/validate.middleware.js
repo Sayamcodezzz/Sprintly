@@ -14,6 +14,7 @@ const validate = (schema) => {
             });
         }
 
+        // Replace request body with validated data
         req.body = result.data;
 
         next();

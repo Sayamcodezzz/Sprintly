@@ -1,6 +1,6 @@
 import Prisma from '../config/db.js'
 import bcrypt from 'bcrypt'
-import createEmailVerification from "./emailVerification.service.js";
+import createOTP from "./otpCreation.service.js";
 
 const registerUser = async ({name, email, password}) => {
     const normalisedEmail = email.trim().toLowerCase();
@@ -37,7 +37,7 @@ const registerUser = async ({name, email, password}) => {
             }
         });
 
-        await createEmailVerification(newUser.id, newUser.email);
+        await createOTP(newUser.id, newUser.email);
         return newUser;
 
     } catch (error) {

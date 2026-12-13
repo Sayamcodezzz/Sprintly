@@ -3,26 +3,35 @@ import Prisma from "../config/db.js";
 import sendEmail from "./email.service.js";
 import { generateOTP, hashOTP } from "../utils/otp.utils.js";
 
-const createEmailVerification = async (userId, email) => {
+const createOTP = async (userId, email) => {
     const otp = generateOTP();
     const otpHash = await hashOTP(otp);
 
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
+
+    // finding if any older otp is stored in db 
+
     await Prisma.$transaction(async (tx) => {
-        await tx.emailVerification.deleteMany({
+        await tx.emailVerificationOTP.deleteMany({
             where: { userId },
         });
 
-        await tx.emailVerification.create({
+
+        // creaing a new otp 
+
+        await tx.emailVerificationOTP.create({
             data: {
                 userId,
                 otpHash,
                 expiresAt,
             },
         });
+        console.log(otpHash);
     });
 
+
+   // sending otp mail to user 
     await sendEmail(
         email,
         "Verify your Sprintly email",
@@ -37,4 +46,4 @@ const createEmailVerification = async (userId, email) => {
     return { expiresAt };
 };
 
-export default createEmailVerification;
+export default createOTP;

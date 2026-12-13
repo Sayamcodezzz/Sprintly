@@ -1,19 +1,19 @@
+ import { subscribe } from "node:diagnostics_channel";
+import transpoter from "../config/mailer.js";
 
-import resend from "../config/resend.js";
 
-const sendEmail = async (to, subject, html) => {
-    const { data, error } = await resend.emails.send({
-        from: process.env.EMAIL_FROM,
+ const sendEmail= async (to, subject , html)=>{
+    const info = await transpoter.sendMail({
+        from:process.env.EMAIL_FROM,
         to,
         subject,
-        html,
+        html
     });
 
-    if (error) {
-        throw new Error(error.message);
+    return {
+        messageId: info.messageId,
+        accepted: info.accepted,
     }
+ }
 
-    return data;
-};
-
-export default sendEmail;
+ export default sendEmail;
