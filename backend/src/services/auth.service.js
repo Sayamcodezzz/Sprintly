@@ -57,12 +57,6 @@ const issueSession = async (userId, db = Prisma) => {
     return { accessToken, refreshToken };
 };
 
-const revokeAllSessions = (userId) =>
-    Prisma.refreshToken.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-    });
-
 // Replaces any previous code with a fresh one and emails it.
 const sendVerificationOTP = async (user) => {
     const otp = generateOTP();
@@ -220,7 +214,12 @@ export const verifyEmailOTP = async ({ email, otp, name, password }) => {
     await Prisma.$transaction(async (tx) => {
         // Only one request can flip verifiedAt, so a code can't be used twice.
         const used = await tx.emailVerificationOTP.updateMany({
-            where: { id: record.id, verifiedAt: null },
+            where: {
+                id: record.id,
+                verifiedAt: null,
+                expiresAt: { gt: now },
+                attempts: { lte: OTP_MAX_ATTEMPTS },
+            },
             data: { verifiedAt: now },
         });
 
