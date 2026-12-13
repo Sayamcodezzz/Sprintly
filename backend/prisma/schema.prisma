@@ -35,6 +35,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   sessions            Session[]
+  refreshTokens RefreshToken[]
 emailVerificationOTPs EmailVerificationOTP[]
   memberships         WorkspaceMember[]
   createdInvites      WorkspaceInvite[] @relation("InviteCreator")
@@ -55,6 +56,22 @@ model EmailVerificationOTP {
 
     @@index([userId])
     @@index([expiresAt])
+}
+
+
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 

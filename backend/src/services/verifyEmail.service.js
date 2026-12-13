@@ -3,6 +3,13 @@ import Prisma from "../config/db.js";
 import { verifyOTP } from "../utils/otp.utils.js";
 import sendWelcomeEmail from "./welcomeEmail.service.js";
 
+import {
+    generateAccessToken,
+    generateRefreshToken,
+} from "../utils/token.utils.js";
+
+import createRefreshTokenSession from "./refreshtoken.service.js";
+
 const verifyEmailOTP = async (email, otp) => {
     const normalisedEmail = email.trim().toLowerCase();
 
@@ -44,7 +51,9 @@ const verifyEmailOTP = async (email, otp) => {
     });
 
     if (!verificationOTP) {
-        const error = new Error("OTP not found. Please request a new OTP.");
+        const error = new Error(
+            "OTP not found. Please request a new OTP."
+        );
         error.statusCode = 400;
         throw error;
     }
@@ -53,7 +62,9 @@ const verifyEmailOTP = async (email, otp) => {
 
     // 4. Check OTP expiration
     if (verificationOTP.expiresAt <= now) {
-        const error = new Error("OTP has expired. Please request a new OTP.");
+        const error = new Error(
+            "OTP has expired. Please request a new OTP."
+        );
         error.statusCode = 400;
         throw error;
     }
@@ -133,7 +144,7 @@ const verifyEmailOTP = async (email, otp) => {
         });
     });
 
-    // 9. Send welcome email after successful verification
+    // 9. Send welcome email
     try {
         await sendWelcomeEmail(user.email, user.name);
     } catch (error) {
@@ -143,9 +154,23 @@ const verifyEmailOTP = async (email, otp) => {
         );
     }
 
-    // 10. Return success response
+    // 10. Generate authentication tokens
+    const accessToken = generateAccessToken(user.id);
+    const refreshToken = generateRefreshToken(user.id);
+
+    // 11. Store hashed refresh token in PostgreSQL
+    await createRefreshTokenSession(user.id, refreshToken);
+
+    // 12. Return verification and authentication details
     return {
         message: "Email verified successfully",
+        user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+        },
+        accessToken,
+        refreshToken,
     };
 };
 

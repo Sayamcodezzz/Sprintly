@@ -1,15 +1,18 @@
 
 import registerUser from "../services/auth.service.js";
 import verifyEmailOTP from "../services/verifyEmail.service.js";
-
 import resendOTP from "../services/resendOTP.service.js";
+
+import login from "../services/login.service.js";
+import { setRefreshTokenCookie } from "../utils/cookie.utils.js";
+
 
 // Register user
 const register = async (req, res, next) => {
     try {
         const { name, email, password } = req.body;
 
-        const user = await registerUser({
+        const result = await registerUser({
             name,
             email,
             password,
@@ -17,14 +20,51 @@ const register = async (req, res, next) => {
 
         return res.status(201).json({
             success: true,
-            message: "Registration successful. Please verify your email.",
-            data: user,
+            message:
+                result.message ||
+                "Registration successful. Please verify your email.",
+            requiresEmailVerification: true,
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// login controller 
+
+export const loginController = async (req, res, next) => {
+    try {
+        const { email, password } = req.body;
+
+        const result = await loginUser({
+            email,
+            password,
+        });
+
+        setRefreshTokenCookie(res, result.refreshToken);
+
+        return res.status(200).json({
+            success: true,
+            message: "Login successful",
+            data: {
+                user: result.user,
+                accessToken: result.accessToken,
+            },
         });
 
     } catch (error) {
         next(error);
     }
 };
+
+
+
+
+
+// Verify email OTP
+
 
 export const verifyEmailOTPController = async (req, res, next) => {
     try {
@@ -32,9 +72,15 @@ export const verifyEmailOTPController = async (req, res, next) => {
 
         const result = await verifyEmailOTP(email, otp);
 
+        setRefreshTokenCookie(res, result.refreshToken);
+
         return res.status(200).json({
             success: true,
             message: result.message,
+            data: {
+                user: result.user,
+                accessToken: result.accessToken,
+            },
         });
 
     } catch (error) {
@@ -43,6 +89,7 @@ export const verifyEmailOTPController = async (req, res, next) => {
 };
 
 
+// Resend OTP
 export const resendOTPController = async (req, res, next) => {
     try {
         const { email } = req.body;
