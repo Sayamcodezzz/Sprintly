@@ -238,14 +238,16 @@ export const verifyEmailOTP = async ({ email, otp, name, password }) => {
         });
     });
 
+    const verifiedUser = { ...user, name };
+
     // Don't make the user wait for (or fail because of) the welcome email.
-    sendWelcomeEmail(user.email, user.name).catch((error) => {
+    sendWelcomeEmail(verifiedUser.email, verifiedUser.name).catch((error) => {
         console.error("Welcome email delivery failed:", error.message);
     });
 
     const session = await issueSession(user.id);
 
-    return { user: toPublicUser(user), ...session };
+    return { user: toPublicUser(verifiedUser), ...session };
 };
 
 export const resendOTP = async ({ email }) => {
@@ -302,9 +304,8 @@ export const loginUser = async ({ email, password }) => {
     return { user: toPublicUser(user), ...session };
 };
 
-// Refresh-token rotation: every refresh token works exactly once. Using it
-// returns a brand-new pair. If an already-used token shows up again, it was
-// probably stolen, so every session for that user is revoked.
+// Validate the existing refresh session and issue a new access token.
+// The refresh token itself remains unchanged until it expires or is revoked.
 export const refreshSession = async (refreshToken) => {
     if (!refreshToken) {
         throw new AppError("Refresh token missing.", 401);
