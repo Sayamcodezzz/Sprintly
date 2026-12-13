@@ -58,11 +58,9 @@ export const login = async (req, res) => {
 
 export const refresh = async (req, res) => {
     try {
-        const { accessToken, refreshToken } = await refreshSession(
+        const { accessToken } = await refreshSession(
             req.cookies?.[REFRESH_COOKIE_NAME]
         );
-
-        setRefreshTokenCookie(res, refreshToken);
 
         res.status(200).json({ success: true, data: { accessToken } });
     } catch (error) {
