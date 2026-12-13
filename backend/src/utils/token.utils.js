@@ -6,14 +6,18 @@ import AppError from "./AppError.js";
 export const ACCESS_TOKEN_TTL_SECONDS = 24 * 60 * 60; // 1 day
 export const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-const sign = (userId, type, ttlSeconds) =>
-    jwt.sign({ sub: userId, type }, process.env.JWT_SECRET, {
+const sign = (userId, type, ttlSeconds, sessionId) =>
+    jwt.sign(
+        { sub: userId, type, ...(sessionId ? { sid: sessionId } : {}) },
+        process.env.JWT_SECRET,
+        {
         expiresIn: ttlSeconds,
         // Random id so two tokens issued in the same second are never identical.
         // (Without it, logging in twice within one second produced the same
         // refresh token and hit the unique constraint on tokenHash.)
-        jwtid: crypto.randomUUID(),
-    });
+            jwtid: crypto.randomUUID(),
+        }
+    );
 
 // Both token types share one secret, so `type` is checked on every verify.
 // This stops a refresh token from being accepted as an access token.
@@ -33,8 +37,8 @@ const verify = (token, expectedType, failureMessage) => {
     }
 };
 
-export const generateAccessToken = (userId) =>
-    sign(userId, "access", ACCESS_TOKEN_TTL_SECONDS);
+export const generateAccessToken = (userId, sessionId) =>
+    sign(userId, "access", ACCESS_TOKEN_TTL_SECONDS, sessionId);
 
 export const generateRefreshToken = (userId) =>
     sign(userId, "refresh", REFRESH_TOKEN_TTL_MS / 1000);

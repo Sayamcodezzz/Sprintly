@@ -40,21 +40,36 @@ const toPublicUser = (user) => ({
 /*  Internal helpers                                                          */
 /* -------------------------------------------------------------------------- */
 
-// Creates an access/refresh token pair and stores the refresh token's hash.
-// `db` lets refreshSession run this inside its transaction.
-const issueSession = async (userId, db = Prisma) => {
-    const accessToken = generateAccessToken(userId);
+// Creates a database-backed device session and its refresh-token record.
+// The same token hash links both records so revocation stays synchronized.
+const issueSession = async (userId, metadata = {}) => {
     const refreshToken = generateRefreshToken(userId);
+    const refreshTokenHash = hashRefreshToken(refreshToken);
+    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
 
-    await db.refreshToken.create({
-        data: {
-            userId,
-            tokenHash: hashRefreshToken(refreshToken),
-            expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
-        },
+    const session = await Prisma.$transaction(async (tx) => {
+        const createdSession = await tx.session.create({
+            data: {
+                userId,
+                refreshTokenHash,
+                device: metadata.device ?? "Unknown device",
+                ipAddress: metadata.ipAddress ?? null,
+                userAgent: metadata.userAgent ?? null,
+                expiresAt,
+            },
+        });
+
+        await tx.refreshToken.create({
+            data: { userId, tokenHash: refreshTokenHash, expiresAt },
+        });
+
+        return createdSession;
     });
 
-    return { accessToken, refreshToken };
+    return {
+        accessToken: generateAccessToken(userId, session.id),
+        refreshToken,
+    };
 };
 
 // Replaces any previous code with a fresh one and emails it.
@@ -163,7 +178,7 @@ export const registerUser = async ({ name, email }) => {
     return { requiresEmailVerification: true };
 };
 
-export const verifyEmailOTP = async ({ email, otp, name, password }) => {
+export const verifyEmailOTP = async ({ email, otp, name, password }, sessionMetadata = {}) => {
     const user = await Prisma.user.findUnique({
         where: { email },
         select: { id: true, name: true, email: true, emailVerified: true },
@@ -245,7 +260,7 @@ export const verifyEmailOTP = async ({ email, otp, name, password }) => {
         console.error("Welcome email delivery failed:", error.message);
     });
 
-    const session = await issueSession(user.id);
+    const session = await issueSession(user.id, sessionMetadata);
 
     return { user: toPublicUser(verifiedUser), ...session };
 };
@@ -271,7 +286,7 @@ export const resendOTP = async ({ email }) => {
 /*  Login / refresh / logout                                                  */
 /* -------------------------------------------------------------------------- */
 
-export const loginUser = async ({ email, password }) => {
+export const loginUser = async ({ email, password }, sessionMetadata = {}) => {
     const user = await Prisma.user.findUnique({
         where: { email },
         select: {
@@ -299,42 +314,164 @@ export const loginUser = async ({ email, password }) => {
         throw new AppError("Please verify your email before logging in.", 403);
     }
 
-    const session = await issueSession(user.id);
+    const session = await issueSession(user.id, sessionMetadata);
 
     return { user: toPublicUser(user), ...session };
 };
 
-// Validate the existing refresh session and issue a new access token.
-// The refresh token itself remains unchanged until it expires or is revoked.
+// Validate both records for the current device and issue a session-bound access token.
+// Refresh-token rotation is intentionally disabled.
 export const refreshSession = async (refreshToken) => {
     if (!refreshToken) {
         throw new AppError("Refresh token missing.", 401);
     }
 
     const { sub: userId } = verifyRefreshToken(refreshToken);
-    const stored = await Prisma.refreshToken.findUnique({
-        where: { tokenHash: hashRefreshToken(refreshToken) },
+    const tokenHash = hashRefreshToken(refreshToken);
+    const now = new Date();
+
+    return Prisma.$transaction(async (tx) => {
+        const stored = await tx.refreshToken.findUnique({ where: { tokenHash } });
+        const session = await tx.session.findUnique({
+            where: { refreshTokenHash: tokenHash },
+        });
+
+        if (
+            !stored ||
+            !session ||
+            stored.userId !== userId ||
+            session.userId !== userId ||
+            stored.revokedAt ||
+            session.revokedAt ||
+            stored.expiresAt <= now ||
+            session.expiresAt <= now
+        ) {
+            throw new AppError("Invalid or expired refresh token.", 401);
+        }
+
+        const updated = await tx.session.updateMany({
+            where: {
+                id: session.id,
+                userId,
+                revokedAt: null,
+                expiresAt: { gt: now },
+            },
+            data: { lastActiveAt: now },
+        });
+
+        if (updated.count !== 1) {
+            throw new AppError("Invalid or expired refresh token.", 401);
+        }
+
+        return { accessToken: generateAccessToken(userId, session.id) };
     });
-
-    if (
-        !stored ||
-        stored.userId !== userId ||
-        stored.revokedAt ||
-        stored.expiresAt <= new Date()
-    ) {
-        throw new AppError("Invalid or expired refresh token.", 401);
-    }
-
-    // Keep the same refresh session; issue only a new access token.
-    return { accessToken: generateAccessToken(userId) };
 };
 
 // Idempotent: logging out with an unknown or already-revoked token is fine.
 export const logoutUser = async (refreshToken) => {
     if (!refreshToken) return;
 
-    await Prisma.refreshToken.updateMany({
-        where: { tokenHash: hashRefreshToken(refreshToken), revokedAt: null },
-        data: { revokedAt: new Date() },
+    const tokenHash = hashRefreshToken(refreshToken);
+    const revokedAt = new Date();
+
+    await Prisma.$transaction([
+        Prisma.refreshToken.updateMany({
+            where: { tokenHash, revokedAt: null },
+            data: { revokedAt },
+        }),
+        Prisma.session.updateMany({
+            where: { refreshTokenHash: tokenHash, revokedAt: null },
+            data: { revokedAt },
+        }),
+    ]);
+};
+
+// Return only live sessions belonging to the authenticated user.
+export const listSessions = async (userId, currentSessionId) => {
+    const sessions = await Prisma.session.findMany({
+        where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { lastActiveAt: "desc" },
+        select: {
+            id: true,
+            device: true,
+            ipAddress: true,
+            userAgent: true,
+            createdAt: true,
+            lastActiveAt: true,
+            expiresAt: true,
+        },
     });
+
+    return sessions.map((session) => ({
+        ...session,
+        current: session.id === currentSessionId,
+    }));
+};
+
+// Revoke one device session and its associated refresh-token record.
+export const revokeSession = async (userId, sessionId) => {
+    const session = await Prisma.session.findFirst({
+        where: {
+            id: sessionId,
+            userId,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+        },
+        select: { refreshTokenHash: true },
+    });
+
+    if (!session) {
+        throw new AppError("Session not found or already revoked.", 404);
+    }
+
+    const revokedAt = new Date();
+    await Prisma.$transaction(async (tx) => {
+        const result = await tx.session.updateMany({
+            where: { id: sessionId, userId, revokedAt: null },
+            data: { revokedAt },
+        });
+
+        if (result.count !== 1) {
+            throw new AppError("Session not found or already revoked.", 404);
+        }
+
+        await tx.refreshToken.updateMany({
+            where: { tokenHash: session.refreshTokenHash, revokedAt: null },
+            data: { revokedAt },
+        });
+    });
+
+    return { revoked: true };
+};
+
+// Revoke every other device while preserving the session making this request.
+export const revokeOtherSessions = async (userId, currentSessionId) => {
+    const sessions = await Prisma.session.findMany({
+        where: {
+            userId,
+            id: { not: currentSessionId },
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+        },
+        select: { id: true, refreshTokenHash: true },
+    });
+
+    if (sessions.length === 0) return { revokedCount: 0 };
+
+    const sessionIds = sessions.map(({ id }) => id);
+    const tokenHashes = sessions.map(({ refreshTokenHash }) => refreshTokenHash);
+    const revokedAt = new Date();
+
+    await Prisma.$transaction([
+        Prisma.session.updateMany({
+            where: { userId, id: { in: sessionIds }, revokedAt: null },
+            data: { revokedAt },
+        }),
+        Prisma.refreshToken.updateMany({
+            where: { userId, tokenHash: { in: tokenHashes }, revokedAt: null },
+            data: { revokedAt },
+        }),
+    ]);
+
+    return { revokedCount: sessionIds.length };
 };

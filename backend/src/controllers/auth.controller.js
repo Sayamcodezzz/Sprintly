@@ -15,6 +15,29 @@ import {
 // Express 5 forwards errors from async handlers to error.middleware.js
 // automatically, so no try/catch is needed unless a handler must clean up.
 
+const getSessionMetadata = (req) => {
+    const userAgent = req.get("user-agent") ?? "";
+    let browser = "Unknown browser";
+    let platform = "Unknown device";
+
+    if (/Edg\//i.test(userAgent)) browser = "Edge";
+    else if (/Firefox\//i.test(userAgent)) browser = "Firefox";
+    else if (/Chrome\//i.test(userAgent)) browser = "Chrome";
+    else if (/Safari\//i.test(userAgent)) browser = "Safari";
+
+    if (/Android/i.test(userAgent)) platform = "Android";
+    else if (/iPhone|iPad|iPod/i.test(userAgent)) platform = "iOS";
+    else if (/Windows/i.test(userAgent)) platform = "Windows";
+    else if (/Mac OS X|Macintosh/i.test(userAgent)) platform = "macOS";
+    else if (/Linux/i.test(userAgent)) platform = "Linux";
+
+    return {
+        device: `${browser} on ${platform}`,
+        ipAddress: req.ip ?? null,
+        userAgent: userAgent || null,
+    };
+};
+
 export const register = async (req, res) => {
     const data = await registerUser(req.body);
 
@@ -27,7 +50,7 @@ export const register = async (req, res) => {
 };
 
 export const verifyEmail = async (req, res) => {
-    const { user, accessToken, refreshToken } = await verifyEmailOTPService(req.body);
+    const { user, accessToken, refreshToken } = await verifyEmailOTPService(req.body, getSessionMetadata(req));
 
     setRefreshTokenCookie(res, refreshToken);
 
@@ -45,7 +68,7 @@ export const resendOTP = async (req, res) => {
 };
 
 export const login = async (req, res) => {
-    const { user, accessToken, refreshToken } = await loginUser(req.body);
+    const { user, accessToken, refreshToken } = await loginUser(req.body, getSessionMetadata(req));
 
     setRefreshTokenCookie(res, refreshToken);
 
