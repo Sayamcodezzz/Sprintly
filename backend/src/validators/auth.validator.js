@@ -41,6 +41,19 @@ export const verifyEmailSchema = z.object({
         .string()
         .trim()
         .regex(/^\d{6}$/, "OTP must contain exactly 6 digits"),
+    // Credentials are submitted only after the user has received the OTP.
+    name: z
+        .string()
+        .trim()
+        .min(2, "Name must contain at least 2 characters")
+        .max(50, "Name cannot exceed 50 characters"),
+    password: z
+        .string()
+        .min(8, "Password must contain at least 8 characters")
+        .refine(
+            (value) => Buffer.byteLength(value, "utf8") <= 72,
+            "Password is too long (maximum 72 bytes)"
+        ),
 });
 
 export const resendOTPSchema = z.object({
