@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import AppError from "./AppError.js";
 
 // Single source of truth for token lifetimes.
-export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60; // 15 minutes
+export const ACCESS_TOKEN_TTL_SECONDS = 24 * 60 * 60; // 1 day
 export const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const sign = (userId, type, ttlSeconds) =>
