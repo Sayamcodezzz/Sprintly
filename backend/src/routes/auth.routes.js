@@ -1,25 +1,28 @@
-
 import { Router } from "express";
-import validate from "../middleware/validate.middleware.js";
 
-import register, {
-    verifyEmailOTPController,
-    resendOTPController,
+import {
+    login,
+    logout,
+    refresh,
+    register,
+    resendOTP,
+    verifyEmail,
 } from "../controllers/auth.controller.js";
-import { loginController } from "../controllers/auth.controller.js";
-import { loginSchema } from "../validators/auth.validator.js";
-
-import { resendOTPSchema } from "../validators/resendOTP.validator.js";
-import { registerSchema } from "../validators/auth.validator.js";
-import { verifyEmailSchema } from "../validators/emailVerification.validator.js";
+import validate from "../middleware/validate.middleware.js";
+import {
+    loginSchema,
+    registerSchema,
+    resendOTPSchema,
+    verifyEmailSchema,
+} from "../validators/auth.validator.js";
 
 const router = Router();
 
 router.post("/register", validate(registerSchema), register);
-router.post( "/login",validate(loginSchema),loginController);
-
-router.post("/verify-email",validate(verifyEmailSchema), verifyEmailOTPController);
-
-router.post( "/resend-otp",  validate(resendOTPSchema),resendOTPController);
+router.post("/verify-email", validate(verifyEmailSchema), verifyEmail);
+router.post("/resend-otp", validate(resendOTPSchema), resendOTP);
+router.post("/login", validate(loginSchema), login);
+router.post("/refresh", refresh);
+router.post("/logout", logout);
 
 export default router;

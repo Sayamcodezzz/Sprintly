@@ -1,108 +1,81 @@
+import {
+    loginUser,
+    logoutUser,
+    refreshSession,
+    registerUser,
+    resendOTP as resendOTPService,
+    verifyEmailOTP as verifyEmailOTPService,
+} from "../services/auth.service.js";
+import {
+    REFRESH_COOKIE_NAME,
+    clearRefreshTokenCookie,
+    setRefreshTokenCookie,
+} from "../utils/cookie.utils.js";
 
-import registerUser from "../services/auth.service.js";
-import verifyEmailOTP from "../services/verifyEmail.service.js";
-import resendOTP from "../services/resendOTP.service.js";
+// Express 5 forwards errors from async handlers to error.middleware.js
+// automatically, so no try/catch is needed unless a handler must clean up.
 
-import login from "../services/login.service.js";
-import { setRefreshTokenCookie } from "../utils/cookie.utils.js";
+export const register = async (req, res) => {
+    const data = await registerUser(req.body);
 
+    res.status(201).json({
+        success: true,
+        message: "Registration successful. Please check your email for a verification code.",
+        requiresEmailVerification: true,
+        data,
+    });
+};
 
-// Register user
-const register = async (req, res, next) => {
+export const verifyEmail = async (req, res) => {
+    const { user, accessToken, refreshToken } = await verifyEmailOTPService(req.body);
+
+    setRefreshTokenCookie(res, refreshToken);
+
+    res.status(200).json({
+        success: true,
+        message: "Email verified successfully",
+        data: { user, accessToken },
+    });
+};
+
+export const resendOTP = async (req, res) => {
+    const { message } = await resendOTPService(req.body);
+
+    res.status(200).json({ success: true, message });
+};
+
+export const login = async (req, res) => {
+    const { user, accessToken, refreshToken } = await loginUser(req.body);
+
+    setRefreshTokenCookie(res, refreshToken);
+
+    res.status(200).json({
+        success: true,
+        message: "Login successful",
+        data: { user, accessToken },
+    });
+};
+
+export const refresh = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { accessToken, refreshToken } = await refreshSession(
+            req.cookies?.[REFRESH_COOKIE_NAME]
+        );
 
-        const result = await registerUser({
-            name,
-            email,
-            password,
-        });
+        setRefreshTokenCookie(res, refreshToken);
 
-        return res.status(201).json({
-            success: true,
-            message:
-                result.message ||
-                "Registration successful. Please verify your email.",
-            requiresEmailVerification: true,
-            data: result,
-        });
+        res.status(200).json({ success: true, data: { accessToken } });
     } catch (error) {
-        next(error);
+        // A rejected token is useless, so stop the browser from sending it again.
+        clearRefreshTokenCookie(res);
+        throw error;
     }
 };
 
+export const logout = async (req, res) => {
+    await logoutUser(req.cookies?.[REFRESH_COOKIE_NAME]);
 
-// login controller 
+    clearRefreshTokenCookie(res);
 
-export const loginController = async (req, res, next) => {
-    try {
-        const { email, password } = req.body;
-
-        const result = await loginUser({
-            email,
-            password,
-        });
-
-        setRefreshTokenCookie(res, result.refreshToken);
-
-        return res.status(200).json({
-            success: true,
-            message: "Login successful",
-            data: {
-                user: result.user,
-                accessToken: result.accessToken,
-            },
-        });
-
-    } catch (error) {
-        next(error);
-    }
+    res.status(200).json({ success: true, message: "Logged out" });
 };
-
-
-
-
-
-// Verify email OTP
-
-
-export const verifyEmailOTPController = async (req, res, next) => {
-    try {
-        const { email, otp } = req.body;
-
-        const result = await verifyEmailOTP(email, otp);
-
-        setRefreshTokenCookie(res, result.refreshToken);
-
-        return res.status(200).json({
-            success: true,
-            message: result.message,
-            data: {
-                user: result.user,
-                accessToken: result.accessToken,
-            },
-        });
-
-    } catch (error) {
-        next(error);
-    }
-};
-
-
-// Resend OTP
-export const resendOTPController = async (req, res, next) => {
-    try {
-        const { email } = req.body;
-
-        const result = await resendOTP(email);
-
-        return res.status(200).json({
-            success: true,
-            message: result.message,
-        });
-    } catch (error) {
-        next(error);
-    }
-};
-
-export default register;

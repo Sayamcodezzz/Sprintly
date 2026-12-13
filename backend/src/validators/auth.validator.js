@@ -1,33 +1,48 @@
-import {z} from "zod"
+import { z } from "zod";
 
-export const registerSchema=z.object({
-    name:z
+// Trim and lower-case first, then validate. This is the one place emails are
+// normalised, so services can rely on getting a clean value.
+const emailSchema = z
     .string()
     .trim()
-    .min(5,"Name must contain at least 5 character")
-    .max(20,"Name cannot exceed 20 characters"),
+    .toLowerCase()
+    .pipe(z.email("Please provide a valid email address"));
 
-    email:z
-    .string()
-    .trim()
-    .email("Please provide a valid email address")
-    .regex( /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,"Invalid email format")
-    .transform((value)=> value.toLowerCase()),
-
-    password: z
-    .string()
-    .min(5,"Password must contain at least 5 characters")
-    .max(72,"Password cannot exceed 72 characters"),
-
-})
-
-export const loginSchema = z.object({
-    email: z
+export const registerSchema = z.object({
+    name: z
         .string()
         .trim()
-        .email("Invalid email address"),
+        .min(2, "Name must contain at least 2 characters")
+        .max(50, "Name cannot exceed 50 characters"),
+
+    email: emailSchema,
 
     password: z
         .string()
-        .min(1, "Password is required"),
+        .min(8, "Password must contain at least 8 characters")
+        // bcrypt only reads the first 72 *bytes* and silently ignores the rest.
+        .refine(
+            (value) => Buffer.byteLength(value, "utf8") <= 72,
+            "Password is too long (maximum 72 bytes)"
+        ),
+});
+
+export const loginSchema = z.object({
+    email: emailSchema,
+    password: z
+        .string()
+        .min(1, "Password is required")
+        .max(128, "Password is too long"),
+});
+
+export const verifyEmailSchema = z.object({
+    email: emailSchema,
+    otp: z
+        .string()
+        .trim()
+        .regex(/^\d{6}$/, "OTP must contain exactly 6 digits"),
+});
+
+export const resendOTPSchema = z.object({
+    email: emailSchema,
 });
