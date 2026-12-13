@@ -1,4 +1,5 @@
 import bcrypt from "bcrypt";
+import crypto from "node:crypto";
 
 import Prisma from "../config/db.js";
 import AppError from "../utils/AppError.js";
@@ -111,7 +112,7 @@ const sendVerificationOTPIfAllowed = async (user) => {
 /*  Register / verify email                                                   */
 /* -------------------------------------------------------------------------- */
 
-export const registerUser = async ({ name, email, password }) => {
+export const registerUser = async ({ name, email }) => {
     const existing = await Prisma.user.findUnique({
         where: { email },
         select: { id: true, emailVerified: true },
@@ -121,42 +122,54 @@ export const registerUser = async ({ name, email, password }) => {
         throw new AppError("An account with this email already exists. Please log in.", 409);
     }
 
-    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-
     if (existing) {
-        // Unverified account. Whoever is registering now has to prove they own
-        // the inbox with the OTP, so their details replace the old ones.
-        // (If we kept the old password, someone could pre-register another
-        // person's email and log in after that person verifies it.)
-        const user = await Prisma.user.update({
+        // Do not change credentials until the user proves inbox ownership.
+        const user = await Prisma.user.findUnique({
             where: { id: existing.id },
-            data: { name, password: passwordHash },
             select: { id: true, name: true, email: true },
         });
-
         await sendVerificationOTPIfAllowed(user);
-        return { user: toPublicUser(user) };
+        return { requiresEmailVerification: true };
     }
+
+    // Do not persist attacker-selected credentials before email verification.
+    const placeholderPassword = await bcrypt.hash(
+        crypto.randomBytes(32).toString("hex"),
+        BCRYPT_ROUNDS
+    );
 
     let user;
     try {
         user = await Prisma.user.create({
-            data: { name, email, password: passwordHash },
+            data: {
+                name: "Pending Sprintly user",
+                email,
+                password: placeholderPassword,
+            },
             select: { id: true, name: true, email: true },
         });
     } catch (error) {
-        // Two simultaneous registrations for the same email.
         if (error.code === "P2002") {
-            throw new AppError("An account with this email already exists. Please log in.", 409);
+            const concurrentUser = await Prisma.user.findUnique({
+                where: { email },
+                select: { id: true, name: true, email: true, emailVerified: true },
+            });
+            if (concurrentUser?.emailVerified) {
+                throw new AppError("An account with this email already exists. Please log in.", 409);
+            }
+            if (concurrentUser) {
+                await sendVerificationOTPIfAllowed(concurrentUser);
+                return { requiresEmailVerification: true };
+            }
         }
         throw error;
     }
 
     await sendVerificationOTP(user);
-    return { user: toPublicUser(user) };
+    return { requiresEmailVerification: true };
 };
 
-export const verifyEmailOTP = async ({ email, otp }) => {
+export const verifyEmailOTP = async ({ email, otp, name, password }) => {
     const user = await Prisma.user.findUnique({
         where: { email },
         select: { id: true, name: true, email: true, emailVerified: true },
@@ -202,6 +215,8 @@ export const verifyEmailOTP = async ({ email, otp }) => {
         throw new AppError("Invalid or expired verification code.", 400);
     }
 
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+
     await Prisma.$transaction(async (tx) => {
         // Only one request can flip verifiedAt, so a code can't be used twice.
         const used = await tx.emailVerificationOTP.updateMany({
@@ -215,7 +230,12 @@ export const verifyEmailOTP = async ({ email, otp }) => {
 
         await tx.user.update({
             where: { id: user.id },
-            data: { emailVerified: true, emailVerifiedAt: now },
+            data: {
+                name,
+                password: passwordHash,
+                emailVerified: true,
+                emailVerifiedAt: now,
+            },
         });
     });
 
@@ -292,37 +312,21 @@ export const refreshSession = async (refreshToken) => {
     }
 
     const { sub: userId } = verifyRefreshToken(refreshToken);
-
     const stored = await Prisma.refreshToken.findUnique({
         where: { tokenHash: hashRefreshToken(refreshToken) },
     });
 
-    if (!stored || stored.userId !== userId || stored.expiresAt <= new Date()) {
+    if (
+        !stored ||
+        stored.userId !== userId ||
+        stored.revokedAt ||
+        stored.expiresAt <= new Date()
+    ) {
         throw new AppError("Invalid or expired refresh token.", 401);
     }
 
-    if (stored.revokedAt) {
-        await revokeAllSessions(userId);
-        throw new AppError("Session is no longer valid. Please log in again.", 401);
-    }
-
-    const session = await Prisma.$transaction(async (tx) => {
-        // Atomic claim: if two requests race with the same token, only one
-        // gets count === 1.
-        const claimed = await tx.refreshToken.updateMany({
-            where: { id: stored.id, revokedAt: null },
-            data: { revokedAt: new Date() },
-        });
-
-        return claimed.count === 1 ? issueSession(userId, tx) : null;
-    });
-
-    if (!session) {
-        await revokeAllSessions(userId);
-        throw new AppError("Session is no longer valid. Please log in again.", 401);
-    }
-
-    return session;
+    // Keep the same refresh session; issue only a new access token.
+    return { accessToken: generateAccessToken(userId) };
 };
 
 // Idempotent: logging out with an unknown or already-revoked token is fine.
