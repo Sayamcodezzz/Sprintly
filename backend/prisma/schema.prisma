@@ -8,7 +8,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+provider = "postgresql"
 }
 
 enum WorkspaceRole {
@@ -28,14 +28,52 @@ model User {
   dob           DateTime?
   githubProfile String?
 
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  sessions  Session[]
+  emailVerified   Boolean   @default(false)
+  emailVerifiedAt DateTime?
 
-  memberships    WorkspaceMember[]
-  createdInvites WorkspaceInvite[] @relation("InviteCreator")
-  createdRooms   Room[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions            Session[]
+  refreshTokens RefreshToken[]
+emailVerificationOTPs EmailVerificationOTP[]
+  memberships         WorkspaceMember[]
+  createdInvites      WorkspaceInvite[] @relation("InviteCreator")
+  createdRooms        Room[]
 }
+
+
+model EmailVerificationOTP {
+    id         String   @id @default(uuid())
+    userId     String
+    otpHash    String
+    expiresAt  DateTime
+    attempts   Int      @default(0)
+    verifiedAt DateTime?
+    createdAt  DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@index([expiresAt])
+}
+
+
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 
 model Session {
   id               String    @id @default(uuid())
