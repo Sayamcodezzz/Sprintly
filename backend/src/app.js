@@ -21,7 +21,6 @@ app.use(
 
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
-app.use(errorMiddleware);
 
 app.get("/health",(req,res)=>{
     res.status(200).json({
@@ -29,5 +28,7 @@ app.get("/health",(req,res)=>{
         message:"Project is running"
     })
 })
+app.use(errorMiddleware);
 
 export default app;
+
