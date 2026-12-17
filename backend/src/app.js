@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser'
 import authRoutes from "./routes/auth.routes.js";
 import errorMiddleware from './middleware/error.middleware.js';
 import workspaceRoutes from "./routes/workspace.routes.js";
+import projectRoutes from "./routes/project.routes.js";
 const app=express()
 
 
@@ -21,6 +22,7 @@ app.use(
 
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
+app.use("/api/projects", projectRoutes);
 
 app.get("/health",(req,res)=>{
     res.status(200).json({

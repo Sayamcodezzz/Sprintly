@@ -9,7 +9,7 @@ const router = Router();
 router.post("/",authenticate,workspaceController.createWorkspace);
 
 // list of all workspace user belongs to
-router.get("/",authenticate,workspaceController.getListOfAllWorkSpace);4
+router.get("/",authenticate,workspaceController.getListOfAllWorkSpace);
 
 // list worksapce member 
 router.get("/:workspaceId/members",authenticate,workspaceController.getWorkspaceMembers)
