@@ -1,7 +1,8 @@
 import { email, success } from "zod";
 import Prisma from "../config/db.js";
 import AppError from "../utils/AppError.js";
-import projectSchema from "../validator/project.validaor.js";
+import projectSchema from "../validators/project.validator.js";
+
 
 // ============================================
 // CREATE PROJECT
@@ -906,6 +907,244 @@ const updateTask = async (req, res) => {
 };
 
 
+
+
+/**
+ *  Update project 
+ */
+
+const updateProject = async (req, res) => {
+    const { projectId } = req.params;
+
+    // 1. Validate request body
+    const validationResult = updateProjectSchema.safeParse(req.body);
+
+    if (!validationResult.success) {
+        const message = validationResult.error.issues
+            .map((issue) => issue.message)
+            .join(", ");
+
+        throw new AppError(message, 400);
+    }
+
+    const updateData = validationResult.data;
+
+    // 2. Start transaction
+    const updatedProject = await Prisma.$transaction(async (tx) => {
+
+        // Find existing project
+        const project = await tx.project.findUnique({
+            where: {
+                id: projectId,
+            },
+            select: {
+                id: true,
+                name: true,
+                workspaceId: true,
+                startDate: true,
+                dueDate: true,
+            },
+        });
+
+        if (!project) {
+            throw new AppError("Project not found.", 404);
+        }
+
+        // 3. Check workspace membership
+        const membership = await tx.workspaceMember.findUnique({
+            where: {
+                userId_workspaceId: {
+                    userId: req.user.id,
+                    workspaceId: project.workspaceId,
+                },
+            },
+            select: {
+                id: true,
+                role: true,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                "You are not a member of this workspace.",
+                403
+            );
+        }
+
+        // 4. Check project ADMIN permission
+        if (membership.role !== "OWNER") {
+            const projectMembership =
+                await tx.projectMember.findUnique({
+                    where: {
+                        projectId_workspaceMemberId: {
+                            projectId,
+                            workspaceMemberId: membership.id,
+                        },
+                    },
+                    select: {
+                        role: true,
+                    },
+                });
+
+            if (
+                !projectMembership ||
+                projectMembership.role !== "ADMIN"
+            ) {
+                throw new AppError(
+                    "You are not authorized to update this project.",
+                    403
+                );
+            }
+        }
+
+        // 5. Validate start date and due date together
+        const effectiveStartDate =
+            updateData.startDate !== undefined
+                ? updateData.startDate
+                : project.startDate;
+
+        const effectiveDueDate =
+            updateData.dueDate !== undefined
+                ? updateData.dueDate
+                : project.dueDate;
+
+        if (
+            effectiveStartDate &&
+            effectiveDueDate &&
+            effectiveDueDate < effectiveStartDate
+        ) {
+            throw new AppError(
+                "Due date cannot be earlier than start date.",
+                400
+            );
+        }
+
+        // 6. Prepare update data
+        const data = { ...updateData };
+
+        if (data.description !== undefined) {
+            data.description = data.description?.trim() || null;
+        }
+
+        // 7. Update project
+        return await tx.project.update({
+            where: {
+                id: projectId,
+            },
+            data,
+        });
+    });
+
+    // 8. Send response
+    return res.status(200).json({
+        success: true,
+        message: "Project updated successfully.",
+        data: updatedProject,
+    });
+};
+
+
+
+/**
+ * Delete Project
+ * 
+ */
+
+const deleteProject = async (req, res) => {
+    const { projectId } = req.params;
+
+    const deletedProject = await Prisma.$transaction(async (tx) => {
+
+        // 1. Find project
+        const project = await tx.project.findUnique({
+            where: {
+                id: projectId,
+            },
+            select: {
+                id: true,
+                name: true,
+                workspaceId: true,
+            },
+        });
+
+        if (!project) {
+            throw new AppError("Project not found.", 404);
+        }
+
+        // 2. Check workspace membership
+        const membership = await tx.workspaceMember.findUnique({
+            where: {
+                userId_workspaceId: {
+                    userId: req.user.id,
+                    workspaceId: project.workspaceId,
+                },
+            },
+            select: {
+                id: true,
+                role: true,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                "You are not a member of this workspace.",
+                403
+            );
+        }
+
+        // 3. Workspace OWNER can delete any project
+        if (membership.role !== "OWNER") {
+
+            // 4. Check project ADMIN permission
+            const projectMembership =
+                await tx.projectMember.findUnique({
+                    where: {
+                        projectId_workspaceMemberId: {
+                            projectId,
+                            workspaceMemberId: membership.id,
+                        },
+                    },
+                    select: {
+                        role: true,
+                    },
+                });
+
+            if (
+                !projectMembership ||
+                projectMembership.role !== "ADMIN"
+            ) {
+                throw new AppError(
+                    "You are not authorized to delete this project.",
+                    403
+                );
+            }
+        }
+
+        // 5. Permanently delete project
+        // Related ProjectMembers, Tasks and TaskAttachments
+        // are deleted automatically through cascade.
+        await tx.project.delete({
+            where: {
+                id: projectId,
+            },
+        });
+
+        return project;
+    });
+
+    return res.status(200).json({
+        success: true,
+        message: "Project deleted permanently.",
+        data: {
+            id: deletedProject.id,
+            name: deletedProject.name,
+        },
+    });
+};
+
+
+
+
 // ============================================
 // DELETE TASK
 // DELETE /api/projects/:projectId/tasks/:taskId
@@ -1131,5 +1370,7 @@ export default {
     getProjectTasks,
     getTaskById,
     updateTask,
+    deleteProject,
+    updateProject,
     deleteTask,
 };

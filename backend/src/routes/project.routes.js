@@ -1,8 +1,13 @@
+
 import { Router } from "express";
 import authenticate from "../middleware/auth.middleware.js";
 import projectController from "../controllers/project.controller.js";
 
 const router = Router();
+
+// ==========================================
+// PROJECT ROUTES
+// ==========================================
 
 // Project creation
 router.post(
@@ -11,6 +16,34 @@ router.post(
     projectController.createProject
 );
 
+// Get project details
+router.get(
+    "/projects/:projectId",
+    authenticate,
+    projectController.getProjectById
+);
+
+// Get all project members
+router.get(
+    "/projects/:projectId/members",
+    authenticate,
+    projectController.getProjectMembers
+);
+
+// update project
+
+
+// Permanently delete project
+router.delete(
+    "/projects/:projectId",
+    authenticate,
+    projectController.deleteProject
+);
+
+// ==========================================
+// TASK ROUTES
+// ==========================================
+
 // Task creation
 router.post(
     "/projects/:projectId/tasks",
@@ -18,39 +51,28 @@ router.post(
     projectController.createTask
 );
 
-// return project details only if the logged-in user has permission to access the project.
+// Get all project tasks
 router.get(
-    "/projects/:projectId",
+    "/projects/:projectId/tasks",
     authenticate,
-    projectController.getProjectById
-);
-// get all project members 
-router.get(
-    "/projects/:projectId/members",
-    authenticate,
-    projectController.getProjectMembers
+    projectController.getProjectTasks
 );
 
-// get all the project tasks
-
-router.get("/:projectId/tasks",authenticate,projectController.getProjectTasks)
-
-// get the particular task 
+// Get a particular task
 router.get(
     "/projects/:projectId/tasks/:taskId",
     authenticate,
     projectController.getTaskById
 );
 
-// update task 
+// Update task
 router.patch(
     "/projects/:projectId/tasks/:taskId",
     authenticate,
     projectController.updateTask
 );
 
-
-// delete task 
+// Delete task
 router.delete(
     "/projects/:projectId/tasks/:taskId",
     authenticate,

@@ -34,4 +34,16 @@ const projectSchema = z.object({
     memberIds: z.array(z.string().min(1)).optional().default([]),
 });
 
+export const updateProjectSchema = projectSchema
+    .omit({
+        memberIds: true,
+    })
+    .partial()
+    .refine(
+        (data) => Object.keys(data).length > 0,
+        {
+            message: "At least one field is required to update the project.",
+        }
+    );
+
 export default projectSchema;
