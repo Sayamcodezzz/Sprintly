@@ -49,5 +49,5 @@ export const sendWelcomeEmail = (to, name) =>
         `
     );
 
-// Kept as the default export so src/testEmail.js keeps working.
+
 export default sendEmail;

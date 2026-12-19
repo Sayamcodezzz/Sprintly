@@ -33,7 +33,7 @@ const nowLabel = () =>
  * Workspace page. Owns the interactive demo state (selection, messages,
  * reactions, drawers) and passes everything down as props.
  */
-export default function Workspace({ onNavigate }) {
+export default function Workspace({ onNavigate, activeWorkspace }) {
   const [navOpen, setNavOpen] = useState(false)
   const [channelsOpen, setChannelsOpen] = useState(false)
 
@@ -255,7 +255,7 @@ export default function Workspace({ onNavigate }) {
         onOpenChannels={() => setChannelsOpen(true)}
         onCloseChannels={() => setChannelsOpen(false)}
         channelSidebarProps={{
-          workspaceName,
+          workspaceName: activeWorkspace?.workspaceName || activeWorkspace?.name || workspaceName,
           channels,
           activeChannelId,
           directMessages: allDmItems,
