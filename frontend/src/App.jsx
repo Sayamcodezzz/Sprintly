@@ -53,7 +53,13 @@ export default function App() {
         />
         <Route
           path="/dashboard"
-          element={<Dashboard activeNav={activeNav} onNavigate={setActiveNav} />}
+          element={
+            <Dashboard
+              activeNav={activeNav}
+              onNavigate={setActiveNav}
+              activeWorkspace={activeWorkspace}
+            />
+          }
         />
         <Route
           path="/workspace"
