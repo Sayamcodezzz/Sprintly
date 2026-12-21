@@ -30,8 +30,26 @@ router.get(
     projectController.getProjectMembers
 );
 
-// update project
+// Add project member
+router.post(
+    "/projects/:projectId/members",
+    authenticate,
+    projectController.addProjectMember
+);
 
+// Delete project member
+router.delete(
+    "/projects/:projectId/members/:workspaceMemberId",
+    authenticate,
+    projectController.deleteProjectMember
+);
+
+// Update project
+router.patch(
+    "/projects/:projectId",
+    authenticate,
+    projectController.updateProject
+);
 
 // Permanently delete project
 router.delete(
