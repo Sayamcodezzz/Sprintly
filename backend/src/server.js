@@ -1,8 +1,11 @@
-import  "dotenv/config"
+import "dotenv/config";
 import app from "./app.js";
-const PORT= process.env.PORT||5000;
+import { initializeWebSocket } from "./websocket/socket.server.js";
 
-const server = app.listen(PORT,()=>{
-    console.log(`Sprintly is runnning on ${PORT}`);
-})
+const PORT = process.env.PORT || 5000;
 
+const server = app.listen(PORT, () => {
+    console.log(`Sprintly is running on ${PORT}`);
+});
+
+initializeWebSocket(server);
