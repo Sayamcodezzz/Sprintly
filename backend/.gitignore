@@ -1,6 +1,17 @@
 node_modules
 # Keep environment variables out of version control\
-*.pem
+
 .env
 
 /src/generated/prisma
+# Database dumps
+*.sql
+*.dump
+*.bak
+*.backup
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
