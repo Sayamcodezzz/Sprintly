@@ -1,5 +1,5 @@
 import redis from "redis"
- const redisUrl = ProcessingInstruction.env.REDIS_URL;
+ const redisUrl = process.env.REDIS_URL;
 
  if(!redisUrl){
     throw new Error("Redis url is not configured");
