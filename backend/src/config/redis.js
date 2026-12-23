@@ -1,27 +1,33 @@
-import redis from "redis"
- const redisUrl = process.env.REDIS_URL;
+import Redis from "ioredis";
 
- if(!redisUrl){
-    throw new Error("Redis url is not configured");
- }
+const redisUrl = process.env.REDIS_URL;
+
+if (!redisUrl) {
+    throw new Error("Redis URL is not configured");
+}
+
+// Publisher client
+export const redisPublisher = new Redis(redisUrl);
+
+// Subscriber client
+export const redisSubscriber = new Redis(redisUrl);
 
 
+// Publisher events
+redisPublisher.on("connect", () => {
+    console.log("Redis Publisher connected");
+});
 
- export const redisPublisher = new redis(redisUrl);
- export const redisSubscriber= new Redis(redisUrl);
+redisPublisher.on("error", (err) => {
+    console.error("Redis Publisher error:", err.message);
+});
 
- redis.publisher.on("connect",()=>{
-    console.log("Redis Published connected");
- })
 
- redisSubscriber.on("connect",()=>{
-    console.log("Redis subscriber connected")
- });
+// Subscriber events
+redisSubscriber.on("connect", () => {
+    console.log("Redis Subscriber connected");
+});
 
- redis.publisher.on("error",(err)=>{
-   console.error("Redis Publisher error:",err.message);
- });
-
- redisSubscriber.on("error",(err)=>{
-    console.error("Redis Subscriber error",err.message)
- });
+redisSubscriber.on("error", (err) => {
+    console.error("Redis Subscriber error:", err.message);
+});
