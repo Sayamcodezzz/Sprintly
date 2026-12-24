@@ -31,6 +31,9 @@ export default function SignInForm() {
         body: { email: email.trim(), password },
       })
       setAccessToken(data.data.accessToken)
+      if (data.data.user) {
+        sessionStorage.setItem('sprintly-current-user', JSON.stringify(data.data.user))
+      }
       navigate('/workspace-selection')
     } catch (err) {
       setError(err.message)

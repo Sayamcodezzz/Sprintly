@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import Workspace from './pages/Workspace'
+import MyTasks from './pages/MyTasks'
+import Team from './pages/Team'
+import Projects from './pages/Projects'
 import SignInForm from './components/auth/SignInForm'
 import SignUpForm from './components/auth/SignUpForm'
 import OTPVerificationForm from './components/auth/OTPVerificationForm'
@@ -17,9 +20,10 @@ const getSavedWorkspace = () => {
   }
 }
 
-export default function App() {
-  const [activeNav, setActiveNav] = useState('projects')
+function AppRoutes() {
+  const [activeNav, setActiveNav] = useState('tasks')
   const [activeWorkspace, setActiveWorkspace] = useState(getSavedWorkspace)
+  const navigate = useNavigate()
 
   const setWorkspace = (workspace) => {
     setActiveWorkspace(workspace)
@@ -30,41 +34,104 @@ export default function App() {
     }
   }
 
+  const handleNavigate = (navId) => {
+    setActiveNav(navId)
+    if (navId === 'tasks') {
+      navigate('/my-tasks')
+    } else if (navId === 'team') {
+      navigate('/team')
+    } else if (navId === 'projects') {
+      navigate('/projects')
+    } else if (navId === 'home') {
+      navigate('/dashboard')
+    } else if (navId === 'workspace') {
+      navigate('/workspace')
+    }
+  }
+
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/sign-in" replace />} />
-        <Route path="/sign-in" element={<SignInForm />} />
-        <Route path="/sign-up" element={<SignUpForm />} />
-        <Route path="/otp-verification" element={<OTPVerificationForm />} />
-        <Route path="/forgot-password" element={<ForgotPasswordForm />} />
-        <Route
-          path="/workspace-onboarding"
-          element={<WorkspaceOnboardingPage onWorkspaceCreated={setWorkspace} />}
-        />
-        <Route
-          path="/workspace-selection"
-          element={
-            <WorkspaceSelectionPage
+    <Routes>
+      <Route path="/" element={<Navigate to="/sign-in" replace />} />
+      <Route path="/sign-in" element={<SignInForm />} />
+      <Route path="/sign-up" element={<SignUpForm />} />
+      <Route path="/otp-verification" element={<OTPVerificationForm />} />
+      <Route path="/forgot-password" element={<ForgotPasswordForm />} />
+      <Route
+        path="/workspace-onboarding"
+        element={<WorkspaceOnboardingPage onWorkspaceCreated={setWorkspace} />}
+      />
+      <Route
+        path="/workspace-selection"
+        element={
+          <WorkspaceSelectionPage
+            activeWorkspace={activeWorkspace}
+            onSelectWorkspace={setWorkspace}
+          />
+        }
+      />
+      <Route
+        path="/projects"
+        element={
+          activeWorkspace ? (
+            <Projects
               activeWorkspace={activeWorkspace}
+              onNavigate={handleNavigate}
+            />
+          ) : (
+            <Navigate to="/workspace-selection" replace />
+          )
+        }
+      />
+      <Route
+        path="/dashboard"
+        element={<Dashboard activeNav={activeNav} onNavigate={handleNavigate} />}
+      />
+      <Route
+        path="/my-tasks"
+        element={
+          activeWorkspace ? (
+            <MyTasks
+              activeWorkspace={activeWorkspace}
+              onNavigate={handleNavigate}
               onSelectWorkspace={setWorkspace}
             />
-          }
-        />
-        <Route
-          path="/dashboard"
-          element={<Dashboard activeNav={activeNav} onNavigate={setActiveNav} />}
-        />
-        <Route
-          path="/workspace"
-          element={
-            activeWorkspace
-              ? <Workspace onNavigate={setActiveNav} activeWorkspace={activeWorkspace} />
-              : <Navigate to="/workspace-selection" replace />
-          }
-        />
-        <Route path="*" element={<Navigate to="/sign-in" replace />} />
-      </Routes>
+          ) : (
+            <Navigate to="/workspace-selection" replace />
+          )
+        }
+      />
+      <Route
+        path="/team"
+        element={
+          activeWorkspace ? (
+            <Team
+              activeWorkspace={activeWorkspace}
+              onNavigate={handleNavigate}
+            />
+          ) : (
+            <Navigate to="/workspace-selection" replace />
+          )
+        }
+      />
+      <Route
+        path="/workspace"
+        element={
+          activeWorkspace ? (
+            <Workspace onNavigate={handleNavigate} activeWorkspace={activeWorkspace} />
+          ) : (
+            <Navigate to="/workspace-selection" replace />
+          )
+        }
+      />
+      <Route path="*" element={<Navigate to="/sign-in" replace />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppRoutes />
     </BrowserRouter>
   )
 }
