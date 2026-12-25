@@ -12,6 +12,7 @@ import {
   fetchProjectTasks,
   fetchWorkspaceMembers,
   fetchWorkspaceProjects,
+  fetchWorkspaceTasks,
   getLoggedInUserId,
   getSavedUser,
 } from '../api/tasks'
@@ -90,7 +91,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
   const [loadingById, setLoadingById] = useState(false)
   const [toast, setToast] = useState(null)
 
-  const loggedInUserId = getLoggedInUserId()
+  const loggedInUserId = getLoggedInUserId() || getSavedUser()?.id
   const savedUser = getSavedUser()
   const workspaceName =
     activeWorkspace?.workspaceName || activeWorkspace?.name || 'Workspace'
@@ -133,24 +134,27 @@ export default function Projects({ activeWorkspace, onNavigate }) {
   }
 
   const loadProjectExtras = useCallback(async (projectList) => {
-    const progressResults = await Promise.allSettled(
-      projectList.map(async (project) => {
-        const res = await fetchProjectTasks(project.id)
-        return {
-          id: project.id,
-          progress: computeProgressFromTasks(res.data || []),
-        }
-      }),
-    )
-
-    const nextProgress = {}
-    progressResults.forEach((result) => {
-      if (result.status === 'fulfilled') {
-        nextProgress[result.value.id] = result.value.progress
+    try {
+      const result = await fetchWorkspaceTasks(activeWorkspace.id, 'all')
+      const tasksByProject = new Map()
+      for (const task of result.data || []) {
+        const list = tasksByProject.get(task.projectId) || []
+        list.push(task)
+        tasksByProject.set(task.projectId, list)
       }
-    })
-    setProgressByProject(nextProgress)
-  }, [])
+      setProgressByProject((previous) => ({
+        ...previous,
+        ...Object.fromEntries(projectList.map((project) => [
+          project.id, computeProgressFromTasks(tasksByProject.get(project.id) || []),
+        ])),
+      }))
+    } catch {
+      setProgressByProject((previous) => ({
+        ...previous,
+        ...Object.fromEntries(projectList.map((project) => [project.id, null])),
+      }))
+    }
+  }, [activeWorkspace?.id])
 
   const loadProjects = useCallback(async () => {
     if (!activeWorkspace?.id) {
@@ -162,6 +166,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
     setLoading(true)
     setGeneralError('')
     setWorkspaceProjectsError('')
+    setProgressByProject({})
 
     try {
       const membersRes = await fetchWorkspaceMembers(activeWorkspace.id)
@@ -317,7 +322,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
   const hasActiveFilters = statusFilter !== 'ALL' || visibilityFilter !== 'ALL'
 
   return (
-    <div className="app">
+    <div className="app projects-app">
       <div className="app-shell">
         <Sidebar
           items={navItems}
@@ -326,6 +331,8 @@ export default function Projects({ activeWorkspace, onNavigate }) {
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           badgeCounts={{ projects: projects.length }}
+          workspace={activeWorkspace}
+          onSwitchWorkspace={() => navigate('/workspace-selection')}
         />
 
         {sidebarOpen && (
@@ -360,13 +367,15 @@ export default function Projects({ activeWorkspace, onNavigate }) {
               </nav>
             </div>
 
-            <Avatar
-              initials={getInitials(headerUser?.name || 'U')}
-              color="#8b5cf6"
-              size={30}
-              label={headerUser?.name || 'User'}
-              className="dashboard-header__avatar"
-            />
+            <div className="proj-account">
+              <Avatar
+                initials={getInitials(headerUser?.name || 'U')}
+                color="#7669d9"
+                size={32}
+                label={headerUser?.name || 'User'}
+              />
+              <span>{headerUser?.name || 'User'}</span>
+            </div>
           </div>
 
           {/* Header Row (follows reference screenshot structure) */}
@@ -374,7 +383,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
             <div className="proj-header__left">
               <h1 className="proj-header__title">My Projects</h1>
               <p className="proj-header__subtitle">
-                Manage and track your assigned projects
+                Manage projects and track their progress.
               </p>
             </div>
 
@@ -385,7 +394,8 @@ export default function Projects({ activeWorkspace, onNavigate }) {
                   ref={searchInputRef}
                   type="text"
                   className="channel-search__input"
-                  placeholder="Search projects..."
+                  placeholder="Search projects…"
+                  aria-label="Search projects"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
                 />
@@ -420,7 +430,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
                 aria-expanded={filtersOpen}
                 title="Filter projects"
               >
-                <Icon name="settings" size={16} />
+                <Icon name="filter" size={17} />
               </button>
             </div>
           </header>
@@ -528,29 +538,32 @@ export default function Projects({ activeWorkspace, onNavigate }) {
               <span className="proj-state__icon">
                 <Icon name="folder" size={24} />
               </span>
-              <h2 className="proj-state__title">No projects found</h2>
+              <h2 className="proj-state__title">{projects.length === 0 ? 'No projects yet' : 'No matching projects'}</h2>
               <p className="proj-state__text">
                 {projects.length === 0
-                  ? 'Create your first project or load an existing project by ID.'
+                  ? 'Create your first project to start managing tasks.'
                   : 'Try adjusting your search query or filters.'}
               </p>
-              <button
-                type="button"
-                className="btn proj-btn-primary"
-                onClick={() => setCreateModalOpen(true)}
-              >
-                <Icon name="plus" size={15} />
-                New Project
-              </button>
+              {projects.length === 0 ? (
+                <button type="button" className="btn proj-btn-primary" onClick={() => setCreateModalOpen(true)}>
+                  <Icon name="plus" size={15} /> New Project
+                </button>
+              ) : (
+                <button type="button" className="btn proj-btn-secondary" onClick={() => {
+                  setSearchQuery('')
+                  setStatusFilter('ALL')
+                  setVisibilityFilter('ALL')
+                }}>Reset filters</button>
+              )}
             </div>
           ) : (
             <section className="proj-grid" aria-label="Projects list">
               {filteredProjects.map((project) => {
-                const progress = progressByProject[project.id] || {
-                  total: project._count?.tasks ?? 0,
-                  completed: 0,
-                  percent: 0,
-                }
+                const progress = progressByProject[project.id]
+                const knownProgress = progress || (project._count?.tasks === 0 ? { total: 0, completed: 0, percent: 0 } : null)
+                const progressLabel = knownProgress
+                  ? `${knownProgress.completed} of ${knownProgress.total} tasks complete`
+                  : progress === null ? 'Progress unavailable' : 'Loading progress…'
                 const memberCount =
                   project._count?.members ?? project.members?.length ?? 0
 
@@ -560,6 +573,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
                     className="proj-card"
                     onClick={() => handleSelectProject(project)}
                     role="button"
+                    aria-label={`Open project ${project.name}`}
                     tabIndex={0}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
@@ -570,10 +584,9 @@ export default function Projects({ activeWorkspace, onNavigate }) {
                   >
                     <div className="proj-card__top">
                       <h2 className="proj-card__title">{project.name}</h2>
-                      <span
-                        className={`proj-badge ${getStatusBadgeClass(project.status)}`}
-                      >
-                        {project.status || 'ACTIVE'}
+                      <span className={`proj-badge ${getStatusBadgeClass(project.status)}`}>
+                        <span className="proj-badge__dot" aria-hidden="true" />
+                        {project.status === 'COMPLETED' ? 'Completed' : project.status === 'INACTIVE' ? 'Inactive' : 'Active'}
                       </span>
                     </div>
 
@@ -593,22 +606,23 @@ export default function Projects({ activeWorkspace, onNavigate }) {
                     </div>
 
                     <div className="proj-card__progress">
-                      <span className="proj-card__percent">{progress.percent}%</span>
-                      <div className="proj-progress-track">
-                        <span
-                          className="proj-progress-fill"
-                          style={{ width: `${progress.percent}%` }}
-                        />
+                      <div className="proj-card__progress-label">
+                        <span>{progressLabel}</span>
+                        <span className="proj-card__percent">{knownProgress ? `${knownProgress.percent}%` : '—'}</span>
+                      </div>
+                      <div className="proj-progress-track" role="progressbar" aria-label="Task completion"
+                        aria-valuemin={0} aria-valuemax={100} aria-valuenow={knownProgress?.percent}>
+                        <span className="proj-progress-fill" style={{ width: `${knownProgress?.percent ?? 0}%` }} />
                       </div>
                     </div>
 
-                    <p className="proj-card__footer">
-                      {progress.total > 0
-                        ? `${progress.completed} of ${progress.total} tasks completed`
-                        : project.visibility === 'PRIVATE'
-                          ? 'Private project'
-                          : 'Public project'}
-                    </p>
+                    <div className="proj-card__footer">
+                      <span className="proj-card__visibility">
+                        <Icon name={project.visibility === 'PRIVATE' ? 'lock' : 'users'} size={12} />
+                        {project.visibility === 'PRIVATE' ? 'Private' : 'Public'}
+                      </span>
+                      <span className="proj-card__open">View project <Icon name="arrow-right" size={13} /></span>
+                    </div>
                   </article>
                 )
               })}

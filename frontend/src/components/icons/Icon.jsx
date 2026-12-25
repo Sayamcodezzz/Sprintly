@@ -155,6 +155,7 @@ const icons = {
       <path d="M9 10.76V4h6v6.76a2 2 0 0 0 .4 1.2L17 15H7l1.6-3.04a2 2 0 0 0 .4-1.2Z" />
     </>
   ),
+  filter: <path d="M4 5h16l-6.5 7.5v5L10.5 19v-6.5L4 5Z" />,
   plus: <path d="M12 5v14M5 12h14" />,
   megaphone: (
     <>

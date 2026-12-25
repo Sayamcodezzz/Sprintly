@@ -1,7 +1,6 @@
 /* ==========================================================================
    Sprintly - My Projects Page Styles
-   Follows the layout structure from the reference screenshot while using
-   Sprintly's existing tokens.css & dashboard.css visual identity.
+   Workspace project directory and detail dialogs.
    ========================================================================== */
 
 .proj-main {
@@ -686,5 +685,291 @@
   .proj-field-row,
   .proj-detail-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Project directory: scoped slate surfaces and Sprintly's violet accent. */
+.projects-app {
+  --bg-page: #0c1019;
+  --bg: #121824;
+  --bg-sidebar: #111621;
+  --surface: #1b2433;
+  --surface-2: #222d3e;
+  --surface-3: #2b3749;
+  --border: #2c3749;
+  --border-subtle: #242e3d;
+  --border-strong: #43516a;
+  --text: #f1f4fa;
+  --text-secondary: #c8d1de;
+  --text-muted: #a6b1c3;
+  --text-dim: #8996ab;
+  padding: 0;
+}
+
+.projects-app .app-shell {
+  min-height: 100vh;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.projects-app .sidebar {
+  padding-top: 25px;
+}
+
+.projects-app .upgrade-card {
+  display: none;
+}
+
+.projects-app .proj-main {
+  gap: 24px;
+  padding: 0 clamp(20px, 3.2vw, 52px) 32px;
+}
+
+.projects-app .dashboard-header {
+  margin-inline: calc(-1 * clamp(20px, 3.2vw, 52px));
+  padding: 16px clamp(20px, 3.2vw, 52px);
+  min-height: 65px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.proj-account {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.proj-account > span {
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.projects-app .proj-header {
+  margin-top: 3px;
+  gap: 20px;
+}
+
+.projects-app .proj-header__title {
+  font-size: clamp(24px, 2.1vw, 30px);
+  letter-spacing: -.035em;
+  line-height: 1.18;
+}
+
+.projects-app .proj-header__subtitle {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.projects-app .proj-header__actions {
+  gap: 10px;
+}
+
+.projects-app .proj-search {
+  width: min(250px, 100%);
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.projects-app .proj-search:focus-within {
+  border-color: var(--purple-soft);
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, .15);
+}
+
+.projects-app .proj-btn-primary {
+  height: 38px;
+  border-radius: 8px;
+  background: #7656e8;
+  border-color: #896bf2;
+  box-shadow: none;
+  font-weight: 600;
+  padding-inline: 14px;
+}
+
+.projects-app .proj-filter-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.projects-app .proj-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 315px), 1fr));
+  gap: 16px;
+}
+
+.projects-app .proj-card {
+  min-width: 0;
+  padding: 18px 20px 15px;
+  min-height: 184px;
+  border: 1px solid #34435a;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(4, 8, 16, .16);
+  gap: 11px;
+}
+
+.projects-app .proj-card:hover {
+  border-color: #7464bb;
+  background: #202b3c;
+  transform: translateY(-2px);
+}
+
+.projects-app .proj-card:focus-visible,
+.projects-app .proj-filter-btn:focus-visible,
+.projects-app .proj-btn-primary:focus-visible {
+  outline: 2px solid var(--purple-soft);
+  outline-offset: 3px;
+}
+
+.projects-app .proj-card__top {
+  align-items: flex-start;
+}
+
+.projects-app .proj-card__title {
+  color: #e2e6f5;
+  font-size: 16px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.projects-app .proj-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+.proj-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.projects-app .proj-badge--active {
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, .14);
+  border-color: rgba(167, 139, 250, .27);
+}
+
+.projects-app .proj-card__desc {
+  color: var(--text-muted);
+  line-height: 1.5;
+  min-height: 38px;
+  font-size: 13px;
+}
+
+.projects-app .proj-card__meta {
+  color: var(--text-muted);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+.projects-app .proj-card__meta .meta-item,
+.proj-card__visibility,
+.proj-card__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.proj-card__progress-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.projects-app .proj-card__percent {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.projects-app .proj-progress-track {
+  height: 5px;
+  background: #334055;
+}
+
+.projects-app .proj-progress-fill {
+  background: #a18bf5;
+  box-shadow: none;
+}
+
+.projects-app .proj-card__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 11px;
+  margin-top: auto;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  white-space: normal;
+}
+
+.proj-card__open {
+  color: var(--purple-soft);
+  font-weight: 500;
+}
+
+.projects-app .proj-modal {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+@media (max-width: 1024px) {
+  .projects-app .proj-main {
+    padding-inline: 24px;
+  }
+  .projects-app .dashboard-header {
+    margin-inline: -24px;
+    padding-inline: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .projects-app .proj-main {
+    padding-inline: 16px;
+    gap: 20px;
+  }
+  .projects-app .dashboard-header {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .projects-app .proj-header__actions {
+    width: 100%;
+  }
+  .projects-app .proj-search {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .projects-app .proj-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .proj-account > span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projects-app .proj-card,
+  .projects-app .proj-progress-fill {
+    transition: none;
   }
 }
