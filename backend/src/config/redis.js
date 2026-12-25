@@ -1,33 +1,28 @@
 import Redis from "ioredis";
-
+import "dotenv/config";
 const redisUrl = process.env.REDIS_URL;
 
-if (!redisUrl) {
-    throw new Error("Redis URL is not configured");
+if(!redisUrl){
+    throw new Error("Redis url is not configured");
 }
 
-// Publisher client
-export const redisPublisher = new Redis(redisUrl);
 
-// Subscriber client
-export const redisSubscriber = new Redis(redisUrl);
-
-
-// Publisher events
-redisPublisher.on("connect", () => {
-    console.log("Redis Publisher connected");
+// publisher :failed fast when Redis is unavailable 
+export const redisPublisher = new Redis(redisUrl,{
+    enableOfflineQueue :false,
+    commandTimeout: 2000,
+    maxRetriesPerRequest: 1,
+    retryStrategy:()=>null
 });
 
-redisPublisher.on("error", (err) => {
-    console.error("Redis Publisher error:", err.message);
-});
+// subscriber : automatically reconnect and resubscribe  when redis returns
 
+export const redisSubscriber = new Redis(redisUrl,{
+    retryStrategy(times){
+        const delay = Math.min(times*1000,10000);
 
-// Subscriber events
-redisSubscriber.on("connect", () => {
-    console.log("Redis Subscriber connected");
-});
+        console.log(`Redis subscriber reconnecting in ${delay} ms`);
 
-redisSubscriber.on("error", (err) => {
-    console.error("Redis Subscriber error:", err.message);
+        return delay;
+    }
 });

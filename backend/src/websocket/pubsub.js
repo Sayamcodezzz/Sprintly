@@ -6,18 +6,51 @@ import {
 
 import { broadcastToRoom } from "./room.manager.js";
 
+// ==========================================
+// SUBSCRIPTION MANAGEMENT
+// ==========================================
+
 // Track local clients using each Redis channel.
 const subscriptions = new Map();
 
 // Serialize subscription operations for each channel.
 const channelOperations = new Map();
 
-// Generate Redis channel name.
+// ==========================================
+// MESSAGE DEDUPLICATION
+// ==========================================
+
+// Store recently processed message IDs.
+const processedMessages = new Map();
+
+const MAX_PROCESSED_MESSAGES = 100000;
+
+const hasAlreadyProcessed = (messageId) => {
+    if (processedMessages.has(messageId)) {
+        return true;
+    }
+
+    processedMessages.set(messageId, Date.now());
+
+    // Remove oldest entry when cache exceeds limit.
+    if (processedMessages.size > MAX_PROCESSED_MESSAGES) {
+        const oldestMessageId =
+            processedMessages.keys().next().value;
+
+        processedMessages.delete(oldestMessageId);
+    }
+
+    return false;
+};
+
+// ==========================================
+// CHANNEL HELPERS
+// ==========================================
+
 const getChannel = (workspaceId, roomId) => {
     return `workspace:${workspaceId}:room:${roomId}`;
 };
 
-// Serialize operations for the same channel.
 const runChannelOperation = async (channel, operation) => {
     const previous =
         channelOperations.get(channel) ?? Promise.resolve();
@@ -117,6 +150,17 @@ export const publishToRoom = async (workspaceId, roomId, message) => {
 redisSubscriber.on("message", (channel, rawMessage) => {
     try {
         const message = JSON.parse(rawMessage);
+
+        // Deduplicate message events.
+        const messageId = message?.data?.id;
+
+        if (messageId && hasAlreadyProcessed(messageId)) {
+            console.log(
+                `Duplicate message ignored: ${messageId}`
+            );
+
+            return;
+        }
 
         const prefix = "workspace:";
 

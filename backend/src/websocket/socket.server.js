@@ -51,7 +51,6 @@ const processIncomingMessage = async (
 
         if (!authenticated) return;
 
-        // Connection might have closed during authentication.
         if (
             socket.readyState !== WebSocket.OPEN ||
             socket.cleanupStarted
@@ -103,7 +102,7 @@ export const initializeWebSocket = (server) => {
         socket.isAuthenticated = false;
         socket.cleanupStarted = false;
 
-        // Promise queue for this particular socket.
+        // Promise queue for this socket.
         socket.messageQueue = Promise.resolve();
 
         // ==========================================
@@ -121,8 +120,6 @@ export const initializeWebSocket = (server) => {
         // ==========================================
 
         socket.on("message", (rawData) => {
-
-            // Add each incoming message to this socket's queue.
             socket.messageQueue = socket.messageQueue
                 .then(async () => {
                     await processIncomingMessage(
@@ -161,8 +158,6 @@ export const initializeWebSocket = (server) => {
                 }`
             );
 
-            // Wait for already queued messages to finish
-            // before cleaning up room subscriptions.
             socket.messageQueue
                 .then(() => cleanupSocketRooms(socket))
                 .catch((error) => {

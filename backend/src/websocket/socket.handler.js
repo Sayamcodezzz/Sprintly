@@ -9,8 +9,7 @@ import {
 
 import {
     subscribeToRoom,
-    unsubscribeFromRoom,
-    publishToRoom
+    unsubscribeFromRoom
 } from "./pubsub.js";
 
 // ==========================================
@@ -26,8 +25,9 @@ const sendEvent = (socket, event, data) => {
     }));
 };
 
-const getRoomKey = (workspaceId, roomId) =>
-    `${workspaceId}:${roomId}`;
+const getRoomKey = (workspaceId, roomId) => {
+    return `${workspaceId}:${roomId}`;
+};
 
 // Serialize operations for an individual socket and room.
 const runRoomOperation = async (socket, roomKey, operation) => {
@@ -173,7 +173,6 @@ const handleJoinRoom = async (socket, data) => {
             });
         }
 
-        // Recheck after the database operation.
         if (
             socket.cleanupStarted ||
             socket.readyState !== WebSocket.OPEN
@@ -188,7 +187,7 @@ const handleJoinRoom = async (socket, data) => {
         // Subscribe to Redis before adding local membership.
         await subscribeToRoom(workspaceId, roomId);
 
-        // A disconnect may have happened while subscribing.
+        // Check whether the socket disconnected during subscription.
         if (
             socket.cleanupStarted ||
             socket.readyState !== WebSocket.OPEN
@@ -258,7 +257,12 @@ const handleLeaveRoom = async (socket, data) => {
 // ==========================================
 
 const handleSendMessage = async (socket, data) => {
-    const { workspaceId, roomId, content } = data ?? {};
+    const {
+        workspaceId,
+        roomId,
+        content,
+        clientMessageId
+    } = data ?? {};
 
     if (
         typeof workspaceId !== "string" ||
@@ -269,6 +273,22 @@ const handleSendMessage = async (socket, data) => {
             message: "workspaceId, roomId and content are required."
         });
     }
+
+    if (
+        clientMessageId !== undefined &&
+        (
+            typeof clientMessageId !== "string" ||
+            clientMessageId.trim().length === 0 ||
+            clientMessageId.trim().length > 128
+        )
+    ) {
+        return sendEvent(socket, "ERROR", {
+            message: "Invalid clientMessageId."
+        });
+    }
+
+    const normalizedClientMessageId =
+        clientMessageId?.trim();
 
     const messageContent = content.trim();
 
@@ -301,8 +321,6 @@ const handleSendMessage = async (socket, data) => {
         });
     }
 
-    // Do not save messages from sockets that disconnected
-    // while authorization was being checked.
     if (
         socket.cleanupStarted ||
         socket.readyState !== WebSocket.OPEN ||
@@ -313,38 +331,88 @@ const handleSendMessage = async (socket, data) => {
 
     const { workspaceMember } = authorization;
 
-    const message = await Prisma.message.create({
-        data: {
-            roomId,
-            senderId: workspaceMember.id,
-            content: messageContent
-        },
-        select: {
-            id: true,
-            roomId: true,
-            senderId: true,
-            content: true,
-            createdAt: true,
-            sender: {
-                select: {
-                    user: {
-                        select: {
-                            id: true,
-                            name: true,
-                            avatar: true
-                        }
+    const messageSelect = {
+        id: true,
+        roomId: true,
+        senderId: true,
+        content: true,
+        createdAt: true,
+        sender: {
+            select: {
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        avatar: true
                     }
                 }
             }
         }
-    });
+    };
 
-    // Publish to every WebSocket server subscribed to this room.
-    await publishToRoom(workspaceId, roomId, {
-        event: "NEW_MESSAGE",
-        data: message
-    });
+    let message;
 
+    try {
+        // Save message and outbox event atomically.
+        message = await Prisma.$transaction(async (tx) => {
+            const createdMessage = await tx.message.create({
+                data: {
+                    roomId,
+                    senderId: workspaceMember.id,
+                    content: messageContent,
+                    clientMessageId: normalizedClientMessageId
+                },
+                select: messageSelect
+            });
+
+            await tx.outboxEvent.create({
+                data: {
+                    eventType: "NEW_MESSAGE",
+                    aggregateId: createdMessage.id,
+                    payload: {
+                        workspaceId,
+                        roomId,
+                        message: {
+                            ...createdMessage,
+                            createdAt: createdMessage.createdAt.toISOString()
+                        }
+                    }
+                }
+            });
+
+            return createdMessage;
+        });
+
+    } catch (error) {
+        // Prevent duplicate messages on client retries.
+        if (
+            error.code === "P2002" &&
+            normalizedClientMessageId
+        ) {
+            const existingMessage = await Prisma.message.findUnique({
+                where: {
+                    senderId_clientMessageId: {
+                        senderId: workspaceMember.id,
+                        clientMessageId: normalizedClientMessageId
+                    }
+                },
+                select: messageSelect
+            });
+
+            if (existingMessage) {
+                return sendEvent(socket, "MESSAGE_SENT", {
+                    messageId: existingMessage.id,
+                    roomId,
+                    createdAt: existingMessage.createdAt
+                });
+            }
+        }
+
+        throw error;
+    }
+
+    // Message and outbox event are committed.
+    // Redis publication is handled by the outbox worker.
     sendEvent(socket, "MESSAGE_SENT", {
         messageId: message.id,
         roomId,
@@ -409,16 +477,14 @@ export const cleanupSocketRooms = async (socket) => {
 
     socket.cleanupStarted = true;
 
-    const roomKeys = [...(socket.joinedRooms ?? [])];
-
-    // Wait for any in-progress room operations to finish.
+    // Wait for existing room operations to finish.
     const pendingOperations = [
         ...(socket.roomOperations?.values() ?? [])
     ];
 
     await Promise.allSettled(pendingOperations);
 
-    // Re-read after pending operations complete.
+    // Re-read rooms after pending operations complete.
     const joinedRooms = [
         ...(socket.joinedRooms ?? [])
     ];
@@ -428,11 +494,9 @@ export const cleanupSocketRooms = async (socket) => {
 
         if (!workspaceId || !roomId) continue;
 
-        // Serialize cleanup with other operations on this room.
         await runRoomOperation(socket, roomKey, async () => {
             if (!socket.joinedRooms?.has(roomKey)) return;
 
-            // Unsubscribe before removing local tracking.
             try {
                 await unsubscribeFromRoom(workspaceId, roomId);
             } catch (error) {
@@ -442,6 +506,7 @@ export const cleanupSocketRooms = async (socket) => {
                 );
             }
 
+            // Always remove the disconnected socket locally.
             leaveRoom(workspaceId, roomId, socket);
             socket.joinedRooms.delete(roomKey);
         });
