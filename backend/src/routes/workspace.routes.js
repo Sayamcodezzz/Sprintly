@@ -2,6 +2,7 @@ import { Router } from "express";
 import authenticate from "../middleware/auth.middleware.js";
 import workspaceController from "../controllers/workspace.controller.js";
 import roomController from "../controllers/room.controller.js";
+import taskController from "../controllers/task.controller.js";
 
 const router = Router();
 
@@ -13,6 +14,7 @@ router.post("/:workspaceId/rooms", authenticate, roomController.createRoom);
 router.patch("/:workspaceId/rooms/:roomId", authenticate, roomController.renameRoom);
 
 router.get("/:workspaceId/members", authenticate, workspaceController.getWorkspaceMembers);
+router.get("/:workspaceId/tasks", authenticate, taskController.listWorkspaceTasks);
 router.get("/:workspaceId/projects", authenticate, workspaceController.getWorkSpaceProjects);
 router.get("/:workspaceId/overview", authenticate, workspaceController.getWorkSpaceOverview);
 router.get("/:workspaceId", authenticate, workspaceController.getWorkspaceById);

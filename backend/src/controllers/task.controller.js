@@ -1,5 +1,6 @@
 import Prisma from "../config/db.js";
 import AppError from "../utils/AppError.js";
+import { requireWorkspaceMember, visibleProjectsWhere } from "../services/access.service.js";
 
 // POST /api/projects/:projectId/tasks
 const createTask = async (req, res) => {
@@ -207,4 +208,36 @@ const createTask = async (req, res) => {
     });
 };
 
-export default { createTask };
+// One workspace-scoped query for the My Tasks page, with the same visibility rules as projects.
+const listWorkspaceTasks = async (req, res) => {
+    const { workspaceId } = req.params;
+    const scope = req.query.scope ?? "mine";
+    if (scope !== "mine" && scope !== "all") {
+        throw new AppError("Scope must be mine or all.", 400);
+    }
+    const member = await requireWorkspaceMember(req.user.id, workspaceId);
+    const tasks = await Prisma.task.findMany({
+        where: {
+            project: { is: visibleProjectsWhere(workspaceId, member) },
+            ...(scope === "mine" ? {
+                OR: [
+                    { assignedToMemberId: member.id },
+                    { createdByMemberId: member.id },
+                ],
+            } : {}),
+        },
+        include: {
+            project: { select: { id: true, name: true } },
+            createdBy: { select: { id: true, user: { select: { id: true, name: true, email: true, avatar: true } } } },
+            assignedTo: { select: { id: true, user: { select: { id: true, name: true, email: true, avatar: true } } } },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    return res.status(200).json({
+        success: true,
+        message: "Workspace tasks fetched successfully.",
+        data: tasks,
+    });
+};
+
+export default { createTask, listWorkspaceTasks };

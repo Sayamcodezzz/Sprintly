@@ -152,14 +152,6 @@ export default function ProjectDetailsModal({
             </div>
           )}
 
-          <div className="proj-detail-note">
-            <Icon name="info" size={14} />
-            <span>
-              Project editing is not yet mounted in{' '}
-              <code>project.routes.js</code> (the controller exists, but no PATCH
-              route is registered).
-            </span>
-          </div>
         </div>
 
         <footer className="proj-modal__footer">

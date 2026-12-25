@@ -30,9 +30,6 @@ export function getSavedUser() {
 // Existing Workspace & Project APIs
 // ============================================================
 
-// Note: GET /api/workspaces/:workspaceId/projects currently has bugs in the
-// backend controller (workspace.controller.js), so this call may fail until
-// those backend typos are fixed.
 export function fetchWorkspaceProjects(workspaceId) {
   return apiRequest(`/api/workspaces/${workspaceId}/projects`, {
     authenticated: true,
@@ -73,8 +70,14 @@ export function deleteProject(projectId) {
 }
 
 // ============================================================
-// Existing Task APIs
+// Task APIs
 // ============================================================
+
+export function fetchWorkspaceTasks(workspaceId, scope = 'mine') {
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/tasks?scope=${encodeURIComponent(scope)}`, {
+    authenticated: true,
+  })
+}
 
 export function fetchProjectTasks(projectId) {
   return apiRequest(`/api/projects/${projectId}/tasks`, {
@@ -115,13 +118,11 @@ export function deleteTask(projectId, taskId) {
 // Missing Backend APIs (documented here; no fake responses)
 // ============================================================
 // The current backend does NOT provide endpoints or models for:
-//   - Cross-project "My Tasks" (e.g. GET /api/tasks/my)
 //   - Task comments (fetch / add)
 //   - Task activity logs (fetch)
 //   - Task checklist items (fetch / update)
 //   - Changing a task's projectId
 //   - Current user profile (GET /api/auth/me)
-//   - IN_REVIEW status in Prisma TaskStatus enum (controller allows it, DB enum does not)
 
 export const MISSING_APIS = {
   comments: 'Task comments API is not implemented in the backend yet.',

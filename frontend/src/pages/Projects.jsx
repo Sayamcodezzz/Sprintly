@@ -176,24 +176,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
       const projectsRes = await fetchWorkspaceProjects(activeWorkspace.id)
       loadedProjects = projectsRes.data || []
     } catch (err) {
-      // Existing backend GET /api/workspaces/:workspaceId/projects currently has
-      // bugs in workspace.controller.js. Show the real error and also load any
-      // valid project IDs already saved for this workspace via GET /api/projects/:id.
-      setWorkspaceProjectsError(
-        err.message || 'Could not load workspace projects from the backend.',
-      )
-
-      const savedIds = getStoredProjectIds(activeWorkspace.id)
-      if (savedIds.length > 0) {
-        const results = await Promise.allSettled(
-          savedIds.map((id) => fetchProjectById(id)),
-        )
-        results.forEach((result) => {
-          if (result.status === 'fulfilled' && result.value.data) {
-            loadedProjects.push(result.value.data)
-          }
-        })
-      }
+      setWorkspaceProjectsError(err.message || 'Could not load workspace projects from the backend.')
     }
 
     setProjects(loadedProjects)
@@ -228,6 +211,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
         fetchProjectTasks(trimmedId),
       ])
       const project = projectRes.data
+      if (project.workspaceId !== activeWorkspace.id) throw new Error('This project belongs to a different workspace.')
       setProjects((prev) => [project, ...prev])
       setProgressByProject((prev) => ({
         ...prev,
@@ -651,12 +635,10 @@ export default function Projects({ activeWorkspace, onNavigate }) {
         onDeleteProject={handleDeleteProject}
         onOpenTasks={() => {
           setSelectedProjectId(null)
-          onNavigate?.('tasks')
-          navigate('/my-tasks')
+          if (selectedProject) navigate(`/my-tasks?project=${encodeURIComponent(selectedProject.id)}`)
         }}
         onOpenDashboard={() => {
           setSelectedProjectId(null)
-          onNavigate?.('home')
           navigate('/dashboard')
         }}
       />

@@ -48,6 +48,10 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   const [error, setError] = useState('')
   const socketRef = useRef(null)
   const activeRoomRef = useRef(null)
+  const messagesRef = useRef({})
+  const retryDraftRef = useRef(null)
+  const historyGeneration = useRef(0)
+  const historyAnchors = useRef({})
 
   const activeChannel = channels.find((room) => room.id === activeChannelId) || null
   const activeDetails = activeChannel
@@ -55,14 +59,48 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
     : null
   const messages = activeChannel ? messagesByChat[activeChannel.id] || [] : []
 
-  const updateRoomMessages = useCallback((roomId, incomingMessage) => {
-    const normalized = normalizeMessage(incomingMessage)
-    setMessagesByChat((current) => {
-      const existing = current[roomId] || []
-      if (existing.some((message) => message.id === normalized.id)) return current
-      return { ...current, [roomId]: [...existing, normalized] }
-    })
+  const mergeMessages = useCallback((roomId, incoming) => {
+    const merged = new Map((messagesRef.current[roomId] || []).map((message) => [message.id, message]))
+    for (const message of incoming) {
+      const normalized = normalizeMessage(message)
+      merged.set(normalized.id, normalized)
+    }
+    const ordered = [...merged.values()].sort((a, b) =>
+      a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    messagesRef.current = { ...messagesRef.current, [roomId]: ordered }
+    setMessagesByChat(messagesRef.current)
   }, [])
+
+  // On rejoin, page back until we reach a message already known to this client.
+  // A first visit loads the latest 50 messages; reconnects recover any missed pages.
+  const loadHistory = useCallback(async (roomId) => {
+    const generation = ++historyGeneration.current
+    const hasAnchor = Object.hasOwn(historyAnchors.current, roomId)
+    const anchor = historyAnchors.current[roomId]
+    let newest = null
+    let cursor = null
+    try {
+      do {
+        const query = new URLSearchParams({ limit: '50' })
+        if (cursor) query.set('cursor', cursor)
+        const result = await apiRequest(
+          `/api/workspaces/${activeWorkspace.id}/rooms/${roomId}/messages?${query}`,
+          { authenticated: true },
+        )
+        if (generation !== historyGeneration.current || activeRoomRef.current !== roomId) return
+        const history = result.data?.messages || []
+        if (!cursor) newest = history.at(-1)?.id || null
+        mergeMessages(roomId, history)
+        if (!hasAnchor || history.some((message) => message.id === anchor)) break
+        const next = result.data?.pagination?.nextCursor
+        if (!next || next === cursor) break
+        cursor = next
+      } while (cursor)
+      historyAnchors.current[roomId] = newest
+    } catch (err) {
+      if (generation === historyGeneration.current) setError(err.message || 'Unable to load messages for this room.')
+    }
+  }, [activeWorkspace.id, mergeMessages])
 
   // Load the real rooms belonging to the selected workspace.
   useEffect(() => {
@@ -97,83 +135,43 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
     return () => { cancelled = true }
   }, [activeWorkspace?.id])
 
-  // Authenticate one socket for this workspace page. The socket client
-  // reconnects automatically and re-joins the currently selected room.
+  // Authenticate on every connection using the latest refreshed access token.
   useEffect(() => {
-    let cancelled = false
-    let client = null
-    const startSocket = async () => {
-      try {
-        // Ensure the access token exists; this also refreshes an expired session.
+    const client = createWorkspaceSocket({
+      getToken: async () => {
         await apiRequest(`/api/workspaces/${activeWorkspace.id}/rooms`, { authenticated: true })
-        if (cancelled) return
-        const token = getAccessToken()
-        if (!token) throw new Error('Your session has expired. Please sign in again.')
-        client = createWorkspaceSocket({
-          token,
-          onStatus: setConnectionStatus,
-          onEvent: (payload) => {
-            if (payload.event === 'NEW_MESSAGE' && payload.data?.roomId) {
-              updateRoomMessages(payload.data.roomId, payload.data)
-            } else if (payload.event === 'ERROR') {
-              setError(payload.data?.message || 'A realtime operation failed.')
-            }
-          },
-        })
-        socketRef.current = client
-        if (activeRoomRef.current) {
-          client.setActiveRoom({ workspaceId: activeWorkspace.id, roomId: activeRoomRef.current })
+        return getAccessToken()
+      },
+      onStatus: setConnectionStatus,
+      onEvent: (payload) => {
+        if (payload.event === 'NEW_MESSAGE' && payload.data?.roomId) {
+          mergeMessages(payload.data.roomId, [payload.data])
+        } else if (payload.event === 'MESSAGE_SENT' && payload.data?.message) {
+          mergeMessages(payload.data.roomId, [payload.data.message])
+        } else if (payload.event === 'JOIN_ROOM_SUCCESS' && payload.data?.roomId === activeRoomRef.current) {
+          setError('')
+          void loadHistory(payload.data.roomId)
+        } else if (payload.event === 'ERROR') {
+          setError(payload.data?.message || 'A realtime operation failed.')
         }
-      } catch (err) {
-        if (!cancelled) {
-          setConnectionStatus('disconnected')
-          setError(err.message || 'Unable to connect to realtime chat.')
-        }
-      }
-    }
-    if (activeWorkspace?.id) void startSocket()
-    return () => {
-      cancelled = true
-      client?.close()
-      if (socketRef.current === client) socketRef.current = null
-      setConnectionStatus('disconnected')
-    }
-  }, [activeWorkspace?.id, updateRoomMessages])
-
-  // Fetch persisted history whenever navigation selects a different room.
-  useEffect(() => {
-    if (!activeWorkspace?.id || !activeChannelId) return
-    let cancelled = false
-    const loadHistory = async () => {
-      try {
-        const result = await apiRequest(
-          `/api/workspaces/${activeWorkspace.id}/rooms/${activeChannelId}/messages?limit=50`,
-          { authenticated: true },
-        )
-        if (cancelled) return
-        const history = (result.data?.messages || []).map(normalizeMessage)
-        setMessagesByChat((current) => {
-          const merged = new Map()
-          for (const message of history) merged.set(message.id, message)
-          for (const message of current[activeChannelId] || []) merged.set(message.id, message)
-          const ordered = [...merged.values()].sort((a, b) =>
-            new Date(a.createdAt) - new Date(b.createdAt),
-          )
-          return { ...current, [activeChannelId]: ordered }
-        })
-        setError('')
-      } catch (err) {
-        if (!cancelled) setError(err.message || 'Unable to load messages for this room.')
-      }
-    }
-    void loadHistory()
-    activeRoomRef.current = activeChannelId
-    socketRef.current?.setActiveRoom({
-      workspaceId: activeWorkspace.id,
-      roomId: activeChannelId,
+      },
     })
-    return () => { cancelled = true }
-  }, [activeWorkspace?.id, activeChannelId])
+    socketRef.current = client
+    if (activeRoomRef.current) client.setActiveRoom({ workspaceId: activeWorkspace.id, roomId: activeRoomRef.current })
+    return () => {
+      historyGeneration.current += 1
+      client.close()
+      if (socketRef.current === client) socketRef.current = null
+    }
+  }, [activeWorkspace.id, mergeMessages, loadHistory])
+
+  useEffect(() => {
+    activeRoomRef.current = activeChannelId
+    if (!activeChannelId) return
+    socketRef.current?.setActiveRoom({ workspaceId: activeWorkspace.id, roomId: activeChannelId })
+    void loadHistory(activeChannelId)
+    return () => { historyGeneration.current += 1 }
+  }, [activeWorkspace.id, activeChannelId, loadHistory])
 
   const selectChannel = (id) => {
     setActiveChannelId(id)
@@ -207,23 +205,33 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
     }
   }
 
-  const sendMessage = (text) => {
+  const sendMessage = async (text) => {
     if (!activeChannel || !socketRef.current?.isConnected()) {
-      setError('Realtime chat is reconnecting. Please try sending again in a moment.')
+      setError('Realtime chat is connecting. Please try again in a moment.')
       return false
     }
-    const sent = socketRef.current.sendMessage({
-      workspaceId: activeWorkspace.id,
-      roomId: activeChannel.id,
-      content: text,
-      clientMessageId: crypto.randomUUID(),
-    })
-    if (!sent) {
-      setError('Message was not sent. Please try again.')
+    if (text.length > 5000) {
+      setError('Message must contain at most 5000 characters.')
       return false
     }
-    setError('')
-    return true
+    const previous = retryDraftRef.current
+    const id = previous?.roomId === activeChannel.id && previous?.content === text
+      ? previous.id : crypto.randomUUID()
+    retryDraftRef.current = { roomId: activeChannel.id, content: text, id }
+    try {
+      await socketRef.current.sendMessage({
+        workspaceId: activeWorkspace.id,
+        roomId: activeChannel.id,
+        content: text,
+        clientMessageId: id,
+      })
+      retryDraftRef.current = null
+      setError('')
+      return true
+    } catch (err) {
+      setError(err.message || 'Message not confirmed. Retry the same draft.')
+      return false
+    }
   }
 
   const updateChannelDetails = (patch) => {
@@ -295,6 +303,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
         }}
         chatProps={{
           header,
+          roomId: activeChannelId,
           messages,
           emptyLabel: loadingRooms
             ? 'Loading workspace rooms…'

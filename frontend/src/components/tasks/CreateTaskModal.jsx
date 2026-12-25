@@ -5,13 +5,13 @@ const STATUS_LABELS = {
   TODO: 'To Do',
   IN_PROGRESS: 'In Progress',
   HOLD: 'On Hold',
-  IN_REVIEW: 'In Review',
   DONE: 'Completed',
 }
 
 export default function CreateTaskModal({
   isOpen,
   initialStatus = 'IN_PROGRESS',
+  initialProjectId = '',
   projects = [],
   members = [],
   currentMemberId,
@@ -34,11 +34,11 @@ export default function CreateTaskModal({
     setDescription('')
     setPriority('MEDIUM')
     setStatus(initialStatus || 'IN_PROGRESS')
-    setProjectId(projects[0]?.id || '')
-    setAssignedToMemberId(currentMemberId || members[0]?.id || '')
+    setProjectId(projects.some((project) => project.id === initialProjectId) ? initialProjectId : projects[0]?.id || '')
+    setAssignedToMemberId(currentMemberId || '')
     setDueDate('')
     setError('')
-  }, [isOpen, initialStatus, projects, members, currentMemberId])
+  }, [isOpen, initialStatus, initialProjectId, projects, members, currentMemberId])
 
   useEffect(() => {
     if (!isOpen) return undefined
@@ -116,7 +116,7 @@ export default function CreateTaskModal({
             <div className="tasks-modal__warning">
               <Icon name="info" size={15} />
               <span>
-                No projects loaded yet. Load a project by ID or create one before adding tasks.
+                No active projects. Create an active project before adding tasks.
               </span>
             </div>
           )}
@@ -180,7 +180,6 @@ export default function CreateTaskModal({
               >
                 <option value="IN_PROGRESS">In Progress</option>
                 <option value="HOLD">On Hold</option>
-                <option value="IN_REVIEW">In Review</option>
                 <option value="DONE">Completed</option>
                 <option value="TODO">To Do</option>
               </select>

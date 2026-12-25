@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import Workspace from './pages/Workspace'
 import MyTasks from './pages/MyTasks'
@@ -21,7 +21,8 @@ const getSavedWorkspace = () => {
 }
 
 function AppRoutes() {
-  const [activeNav, setActiveNav] = useState('tasks')
+  const { pathname } = useLocation()
+  const activeNav = ({ '/dashboard': 'home', '/my-tasks': 'tasks', '/projects': 'projects', '/team': 'team', '/workspace': 'workspace' })[pathname] || 'home'
   const [activeWorkspace, setActiveWorkspace] = useState(getSavedWorkspace)
   const navigate = useNavigate()
 
@@ -35,7 +36,6 @@ function AppRoutes() {
   }
 
   const handleNavigate = (navId) => {
-    setActiveNav(navId)
     if (navId === 'tasks') {
       navigate('/my-tasks')
     } else if (navId === 'team') {
@@ -73,7 +73,7 @@ function AppRoutes() {
         path="/projects"
         element={
           activeWorkspace ? (
-            <Projects
+            <Projects key={activeWorkspace.id}
               activeWorkspace={activeWorkspace}
               onNavigate={handleNavigate}
             />
@@ -84,13 +84,13 @@ function AppRoutes() {
       />
       <Route
         path="/dashboard"
-        element={<Dashboard activeNav={activeNav} onNavigate={handleNavigate} activeWorkspace={activeWorkspace} />}
+        element={activeWorkspace ? <Dashboard key={activeWorkspace.id} activeNav={activeNav} onNavigate={handleNavigate} activeWorkspace={activeWorkspace} /> : <Navigate to="/workspace-selection" replace />}
       />
       <Route
         path="/my-tasks"
         element={
           activeWorkspace ? (
-            <MyTasks
+            <MyTasks key={activeWorkspace.id}
               activeWorkspace={activeWorkspace}
               onNavigate={handleNavigate}
               onSelectWorkspace={setWorkspace}
@@ -117,7 +117,7 @@ function AppRoutes() {
         path="/workspace"
         element={
           activeWorkspace ? (
-            <Workspace onNavigate={handleNavigate} activeWorkspace={activeWorkspace} />
+            <Workspace key={activeWorkspace.id} onNavigate={handleNavigate} activeWorkspace={activeWorkspace} />
           ) : (
             <Navigate to="/workspace-selection" replace />
           )

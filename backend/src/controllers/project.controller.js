@@ -571,7 +571,6 @@ const updateTask = async (req, res) => {
     const allowedStatuses = [
         "TODO",
         "IN_PROGRESS",
-        "IN_REVIEW",
         "DONE",
         "HOLD",
     ];

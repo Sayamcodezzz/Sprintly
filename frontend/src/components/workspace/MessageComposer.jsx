@@ -7,15 +7,20 @@ import Icon from '../icons/Icon'
  */
 export default function MessageComposer({ onSend, placeholder = 'Type a message...' }) {
   const [value, setValue] = useState('')
+  const [sending, setSending] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const inputRef = useRef(null)
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault()
     const text = value.trim()
-    if (!text) return
-    // Keep the draft if the realtime connection is unavailable.
-    if (onSend(text) !== false) setValue('')
+    if (!text || sending) return
+    setSending(true)
+    try {
+      if (await onSend(text) !== false) setValue((current) => current.trim() === text ? '' : current)
+    } finally {
+      setSending(false)
+    }
   }
 
   const insertAtCursor = (text) => {
@@ -67,6 +72,7 @@ export default function MessageComposer({ onSend, placeholder = 'Type a message.
             value={value}
             onChange={(event) => setValue(event.target.value)}
             aria-label="Message"
+            maxLength={5000}
           />
           <div className="composer__actions">
             <button type="button" className="composer__tool" onClick={() => insertAtCursor('😊')} aria-label="Insert emoji">
@@ -75,7 +81,7 @@ export default function MessageComposer({ onSend, placeholder = 'Type a message.
             <button type="button" className="composer__tool" onClick={() => insertAtCursor('@')} aria-label="Mention someone">
               <Icon name="at-sign" size={16} />
             </button>
-            <button type="submit" className="composer__send" aria-label="Send message" disabled={!value.trim()}>
+            <button type="submit" className="composer__send" aria-label="Send message" disabled={sending || !value.trim()}>
               <Icon name="send" size={15} />
             </button>
           </div>

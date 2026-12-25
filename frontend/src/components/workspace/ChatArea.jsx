@@ -8,6 +8,7 @@ import MessageComposer from './MessageComposer'
  */
 export default function ChatArea({
   header,
+  roomId,
   messages,
   emptyLabel,
   onSend,
@@ -44,7 +45,7 @@ export default function ChatArea({
         />
       </div>
 
-      <MessageComposer onSend={onSend} />
+      <MessageComposer key={roomId} onSend={onSend} />
     </section>
   )
 }

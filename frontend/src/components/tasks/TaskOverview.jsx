@@ -7,7 +7,6 @@ const STATUS_OPTIONS = [
   { value: 'TODO', label: 'To Do', tone: 'slate' },
   { value: 'IN_PROGRESS', label: 'In Progress', tone: 'blue' },
   { value: 'HOLD', label: 'On Hold', tone: 'amber' },
-  { value: 'IN_REVIEW', label: 'In Review', tone: 'green' },
   { value: 'DONE', label: 'Completed', tone: 'emerald' },
 ]
 

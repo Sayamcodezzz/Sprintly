@@ -2,6 +2,7 @@ import { useState } from 'react'
 import TaskColumn from './TaskColumn'
 
 export const TASK_COLUMNS = [
+  { status: 'TODO', title: 'To Do', tone: 'blue', color: '#64748b', icon: 'list' },
   {
     status: 'IN_PROGRESS',
     title: 'In Progress',
@@ -17,13 +18,6 @@ export const TASK_COLUMNS = [
     icon: 'clock',
   },
   {
-    status: 'IN_REVIEW',
-    title: 'In Review',
-    tone: 'green',
-    color: '#22c55e',
-    icon: 'check',
-  },
-  {
     status: 'DONE',
     title: 'Completed',
     tone: 'emerald',
@@ -32,15 +26,9 @@ export const TASK_COLUMNS = [
   },
 ]
 
-// Maps backend task statuses to the 4 visible Kanban columns.
-// Newly created tasks default to TODO in the backend, so we show them
-// inside In Progress with a "To Do" badge so nothing is hidden.
+// Match the actual Prisma TaskStatus enum.
 function getColumnStatus(taskStatus) {
-  if (taskStatus === 'TODO') return 'IN_PROGRESS'
-  if (taskStatus === 'HOLD') return 'HOLD'
-  if (taskStatus === 'IN_REVIEW') return 'IN_REVIEW'
-  if (taskStatus === 'DONE') return 'DONE'
-  return 'IN_PROGRESS'
+  return TASK_COLUMNS.some((column) => column.status === taskStatus) ? taskStatus : 'TODO'
 }
 
 export default function TaskBoard({

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Sidebar from '../components/dashboard/Sidebar'
 import Avatar from '../components/dashboard/Avatar'
 import Icon from '../components/icons/Icon'
@@ -15,6 +16,7 @@ import {
   fetchTaskById,
   fetchWorkspaceMembers,
   fetchWorkspaceProjects,
+  fetchWorkspaceTasks,
   getLoggedInUserId,
   getSavedUser,
   updateTask,
@@ -33,7 +35,6 @@ const STATUS_LABELS = {
   TODO: 'To Do',
   IN_PROGRESS: 'In Progress',
   HOLD: 'On Hold',
-  IN_REVIEW: 'In Review',
   DONE: 'Completed',
 }
 
@@ -135,6 +136,9 @@ function buildCalendarDays(referenceDate) {
 
 export default function MyTasks({ activeWorkspace, onNavigate }) {
   const searchInputRef = useRef(null)
+  const loadGeneration = useRef(0)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const projectFilter = searchParams.get('project') || ''
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [viewMode, setViewMode] = useState('board')
@@ -189,7 +193,7 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  const loggedInUserId = getLoggedInUserId()
+  const loggedInUserId = getLoggedInUserId() || getSavedUser()?.id || getSavedUser()?.userId
   const savedUser = getSavedUser()
 
   const currentMember = useMemo(() => {
@@ -215,14 +219,16 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
       fetchProjectTasks(projectId),
     ])
     const project = projectRes.data
+    if (project.workspaceId !== activeWorkspace?.id) throw new Error('This project belongs to a different workspace.')
     const projectTasks = (tasksRes.data || []).map((task) => ({
       ...task,
       projectName: project.name,
     }))
     return { project, projectTasks }
-  }, [])
+  }, [activeWorkspace?.id])
 
   const loadAllData = useCallback(async () => {
+    const generation = ++loadGeneration.current
     if (!activeWorkspace?.id) {
       setLoading(false)
       setLoadError('Please select a workspace first to view your tasks.')
@@ -236,62 +242,40 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
     try {
       // Load workspace members first (used for assignee dropdowns & user match)
       const membersRes = await fetchWorkspaceMembers(activeWorkspace.id)
+      if (generation !== loadGeneration.current) return
       setWorkspaceMembers(membersRes.data || [])
     } catch (err) {
+      if (generation !== loadGeneration.current) return
       setLoadError(err.message || 'Failed to load workspace members.')
     }
 
-    let loadedProjects = []
-    let loadedTasks = []
-
-    try {
-      const projectsRes = await fetchWorkspaceProjects(activeWorkspace.id)
-      loadedProjects = projectsRes.data || []
-
-      const taskResults = await Promise.allSettled(
-        loadedProjects.map(async (project) => {
-          const res = await fetchProjectTasks(project.id)
-          return (res.data || []).map((task) => ({
-            ...task,
-            projectName: project.name,
-          }))
-        }),
-      )
-
-      taskResults.forEach((result) => {
-        if (result.status === 'fulfilled') {
-          loadedTasks.push(...result.value)
-        }
-      })
-    } catch (err) {
-      // The existing backend GET /api/workspaces/:workspaceId/projects currently
-      // throws an error due to backend typos. Surface the real error and fall
-      // back to loading any real project IDs the user has added for this workspace.
-      setWorkspaceProjectsError(
-        err.message || 'Could not load workspace projects from the backend.',
-      )
-
-      const savedIds = getStoredProjectIds(activeWorkspace.id)
-      if (savedIds.length > 0) {
-        const results = await Promise.allSettled(
-          savedIds.map((id) => loadSingleProjectAndTasks(id)),
-        )
-        results.forEach((result) => {
-          if (result.status === 'fulfilled') {
-            loadedProjects.push(result.value.project)
-            loadedTasks.push(...result.value.projectTasks)
-          }
-        })
-      }
+    // The backend filters by workspace membership and project visibility.
+    const [projectsResult, tasksResult] = await Promise.allSettled([
+      fetchWorkspaceProjects(activeWorkspace.id),
+      fetchWorkspaceTasks(activeWorkspace.id, onlyMyTasks ? 'mine' : 'all'),
+    ])
+    if (generation !== loadGeneration.current) return
+    if (projectsResult.status === 'fulfilled') {
+      setProjects(projectsResult.value.data || [])
+    } else {
+      setProjects([])
+      setWorkspaceProjectsError(projectsResult.reason.message || 'Could not load workspace projects.')
     }
-
-    setProjects(loadedProjects)
-    setTasks(loadedTasks)
+    if (tasksResult.status === 'fulfilled') {
+      setTasks((tasksResult.value.data || []).map((task) => ({
+        ...task,
+        projectName: task.project?.name || 'Project',
+      })))
+    } else {
+      setTasks([])
+      setLoadError(tasksResult.reason.message || 'Could not load workspace tasks.')
+    }
     setLoading(false)
-  }, [activeWorkspace?.id, loadSingleProjectAndTasks])
+  }, [activeWorkspace?.id, onlyMyTasks])
 
   useEffect(() => {
     loadAllData()
+    return () => { loadGeneration.current += 1 }
   }, [loadAllData])
 
   const handleLoadProjectById = async (event) => {
@@ -531,6 +515,7 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
       description,
       priority,
       assignedToMemberId,
+      status: targetStatus || 'TODO',
       dueDate: dueDate || null,
     })
 
@@ -540,7 +525,7 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
       workspaceMembers.find((member) => member.id === createdTask.assignedToMemberId) ||
       currentMember
 
-    let finalTask = {
+    const finalTask = {
       ...createdTask,
       projectName: project?.name || 'Project',
       assignedTo: assigneeMember
@@ -551,26 +536,6 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
         : null,
     }
 
-    // Backend POST always creates tasks with status TODO.
-    // If the user clicked "+" on a different column, immediately PATCH the status.
-    if (targetStatus && targetStatus !== 'TODO') {
-      try {
-        const patchRes = await updateTask(projectId, createdTask.id, {
-          status: targetStatus,
-        })
-        if (patchRes.data) {
-          finalTask = { ...finalTask, ...patchRes.data }
-        }
-      } catch (err) {
-        showToast(
-          `Task created as To Do, but could not set status to ${
-            STATUS_LABELS[targetStatus] || targetStatus
-          }: ${err.message}`,
-          'error',
-        )
-      }
-    }
-
     setTasks((prev) => [finalTask, ...prev])
     showToast('Task created successfully.', 'success')
   }
@@ -579,7 +544,9 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
     const query = searchQuery.trim().toLowerCase()
 
     return tasks.filter((task) => {
-      if (onlyMyTasks && currentMember) {
+      if (projectFilter && task.projectId !== projectFilter) return false
+      if (onlyMyTasks) {
+        if (!currentMember) return false
         const isAssigned = task.assignedToMemberId === currentMember.id
         const isCreated = task.createdByMemberId === currentMember.id
         if (!isAssigned && !isCreated) return false
@@ -596,7 +563,9 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
 
       return true
     })
-  }, [tasks, onlyMyTasks, currentMember, dateFilter, searchQuery])
+  }, [tasks, onlyMyTasks, currentMember, dateFilter, searchQuery, projectFilter])
+
+  const activeProjects = useMemo(() => projects.filter((project) => project.status === 'ACTIVE'), [projects])
 
   const drawerMembers = useMemo(() => {
     if (!selectedTask) return workspaceMembers
@@ -736,6 +705,10 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
             </label>
 
             <div className="tasks-toolbar">
+              <select className="select tasks-select" aria-label="Filter by project" value={projectFilter} onChange={(event) => setSearchParams(event.target.value ? { project: event.target.value } : {})}>
+                <option value="">All projects</option>
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
               <button
                 type="button"
                 className={`tasks-filter-icon-btn ${onlyMyTasks ? 'is-active' : ''}`}
@@ -1089,7 +1062,8 @@ export default function MyTasks({ activeWorkspace, onNavigate }) {
       <CreateTaskModal
         isOpen={createModalOpen}
         initialStatus={createModalStatus}
-        projects={projects}
+        projects={activeProjects}
+        initialProjectId={projectFilter}
         members={workspaceMembers}
         currentMemberId={currentMember?.id || ''}
         onClose={() => setCreateModalOpen(false)}

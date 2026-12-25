@@ -19,7 +19,9 @@ export const setAccessToken = (token) => {
   }
 }
 
-const refreshAccessToken = async () => {
+let refreshInFlight = null
+
+const requestNewAccessToken = async () => {
   const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
@@ -35,6 +37,13 @@ const refreshAccessToken = async () => {
   }
   setAccessToken(token)
   return token
+}
+
+const refreshAccessToken = () => {
+  if (!refreshInFlight) {
+    refreshInFlight = requestNewAccessToken().finally(() => { refreshInFlight = null })
+  }
+  return refreshInFlight
 }
 
 export const apiRequest = async (path, options = {}) => {
@@ -66,7 +75,8 @@ export const apiRequest = async (path, options = {}) => {
 
   let response = await send(token)
   if (authenticated && response.status === 401) {
-    token = await refreshAccessToken()
+    const latestToken = getAccessToken()
+    token = latestToken && latestToken !== token ? latestToken : await refreshAccessToken()
     response = await send(token)
   }
 

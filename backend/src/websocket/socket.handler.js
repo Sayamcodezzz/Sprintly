@@ -400,10 +400,17 @@ const handleSendMessage = async (socket, data) => {
             });
 
             if (existingMessage) {
+                if (existingMessage.roomId !== roomId || existingMessage.content !== messageContent) {
+                    return sendEvent(socket, "ERROR", {
+                        message: "clientMessageId already belongs to a different message."
+                    });
+                }
                 return sendEvent(socket, "MESSAGE_SENT", {
                     messageId: existingMessage.id,
                     roomId,
-                    createdAt: existingMessage.createdAt
+                    createdAt: existingMessage.createdAt,
+                    clientMessageId: normalizedClientMessageId,
+                    message: existingMessage,
                 });
             }
         }
@@ -416,7 +423,9 @@ const handleSendMessage = async (socket, data) => {
     sendEvent(socket, "MESSAGE_SENT", {
         messageId: message.id,
         roomId,
-        createdAt: message.createdAt
+        createdAt: message.createdAt,
+        clientMessageId: normalizedClientMessageId,
+        message,
     });
 };
 
