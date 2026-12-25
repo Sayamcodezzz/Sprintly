@@ -688,42 +688,21 @@
   }
 }
 
-/* Project directory: scoped slate surfaces and Sprintly's violet accent. */
-.projects-app {
-  --bg-page: #0c1019;
-  --bg: #121824;
-  --bg-sidebar: #111621;
-  --surface: #1b2433;
-  --surface-2: #222d3e;
-  --surface-3: #2b3749;
-  --border: #2c3749;
-  --border-subtle: #242e3d;
-  --border-strong: #43516a;
-  --text: #f1f4fa;
-  --text-secondary: #c8d1de;
-  --text-muted: #a6b1c3;
-  --text-dim: #8996ab;
-  padding: 0;
-}
-
+/* Project directory: shared Workspace theme and navigation frame. */
 .projects-app .app-shell {
-  min-height: 100vh;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.projects-app .sidebar {
-  padding-top: 25px;
-}
-
-.projects-app .upgrade-card {
-  display: none;
+  height: calc(100vh - 32px);
+  min-height: 0;
 }
 
 .projects-app .proj-main {
   gap: 24px;
   padding: 0 clamp(20px, 3.2vw, 52px) 32px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.projects-app .proj-main > * {
+  flex-shrink: 0;
 }
 
 .projects-app .dashboard-header {
@@ -775,7 +754,7 @@
   height: 38px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .projects-app .proj-search:focus-within {
@@ -786,9 +765,9 @@
 .projects-app .proj-btn-primary {
   height: 38px;
   border-radius: 8px;
-  background: #7656e8;
-  border-color: #896bf2;
-  box-shadow: none;
+  background: linear-gradient(180deg, #9061f9, var(--purple-strong));
+  border-color: rgba(167, 139, 250, 0.4);
+  box-shadow: 0 8px 20px -10px rgba(124, 58, 237, 0.9);
   font-weight: 600;
   padding-inline: 14px;
 }
@@ -809,16 +788,16 @@
   min-width: 0;
   padding: 18px 20px 15px;
   min-height: 184px;
-  border: 1px solid #34435a;
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 4px 14px rgba(4, 8, 16, .16);
+  box-shadow: var(--shadow-card);
   gap: 11px;
 }
 
 .projects-app .proj-card:hover {
-  border-color: #7464bb;
-  background: #202b3c;
+  border-color: var(--border-strong);
+  background: var(--surface-2);
   transform: translateY(-2px);
 }
 
@@ -834,7 +813,7 @@
 }
 
 .projects-app .proj-card__title {
-  color: #e2e6f5;
+  color: var(--text);
   font-size: 16px;
   font-weight: 650;
   overflow-wrap: anywhere;
@@ -902,11 +881,11 @@
 
 .projects-app .proj-progress-track {
   height: 5px;
-  background: #334055;
+  background: var(--surface-3);
 }
 
 .projects-app .proj-progress-fill {
-  background: #a18bf5;
+  background: var(--purple);
   box-shadow: none;
 }
 
@@ -934,6 +913,9 @@
 }
 
 @media (max-width: 1024px) {
+  .projects-app .app-shell {
+    height: calc(100vh - 20px);
+  }
   .projects-app .proj-main {
     padding-inline: 24px;
   }
@@ -944,6 +926,9 @@
 }
 
 @media (max-width: 640px) {
+  .projects-app .app-shell {
+    height: 100vh;
+  }
   .projects-app .proj-main {
     padding-inline: 16px;
     gap: 20px;

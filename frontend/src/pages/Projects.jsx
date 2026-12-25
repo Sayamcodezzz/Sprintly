@@ -330,9 +330,6 @@ export default function Projects({ activeWorkspace, onNavigate }) {
           onNavigate={onNavigate}
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
-          badgeCounts={{ projects: projects.length }}
-          workspace={activeWorkspace}
-          onSwitchWorkspace={() => navigate('/workspace-selection')}
         />
 
         {sidebarOpen && (
@@ -370,7 +367,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
             <div className="proj-account">
               <Avatar
                 initials={getInitials(headerUser?.name || 'U')}
-                color="#7669d9"
+                color="#8b5cf6"
                 size={32}
                 label={headerUser?.name || 'User'}
               />
