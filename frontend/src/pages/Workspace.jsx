@@ -9,6 +9,7 @@ import {
 } from '../data/workspaceData'
 import { apiRequest, getAccessToken } from '../api'
 import { createWorkspaceSocket } from '../services/workspace-socket.service'
+import { roomHistoryPath, mergeMessagePages, advanceHistoryPagination } from '../services/message-history.service'
 
 const slugify = (value) =>
   value.trim().toLowerCase().replace(/^#/, '').replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
@@ -41,6 +42,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   const [activeChannelId, setActiveChannelId] = useState(null)
   const [channelQuery, setChannelQuery] = useState('')
   const [messagesByChat, setMessagesByChat] = useState({})
+  const [historyByRoom, setHistoryByRoom] = useState({})
   const [channelDetailsOpen, setChannelDetailsOpen] = useState(false)
   const [channelDetails, setChannelDetails] = useState(channelDetailsSeed)
   const [connectionStatus, setConnectionStatus] = useState('connecting')
@@ -52,55 +54,89 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   const retryDraftRef = useRef(null)
   const historyGeneration = useRef(0)
   const historyAnchors = useRef({})
+  const historyStateRef = useRef({})
 
   const activeChannel = channels.find((room) => room.id === activeChannelId) || null
   const activeDetails = activeChannel
     ? channelDetails[activeChannel.name] || createEmptyChannelDetails(activeChannel.name)
     : null
   const messages = activeChannel ? messagesByChat[activeChannel.id] || [] : []
+  const history = historyByRoom[activeChannelId] || {}
+
+  const updateHistory = useCallback((roomId, change) => {
+    const previous = historyStateRef.current[roomId] || {}
+    const next = typeof change === 'function' ? change(previous) : { ...previous, ...change }
+    historyStateRef.current = { ...historyStateRef.current, [roomId]: next }
+    setHistoryByRoom(historyStateRef.current)
+  }, [])
 
   const mergeMessages = useCallback((roomId, incoming) => {
-    const merged = new Map((messagesRef.current[roomId] || []).map((message) => [message.id, message]))
-    for (const message of incoming) {
-      const normalized = normalizeMessage(message)
-      merged.set(normalized.id, normalized)
-    }
-    const ordered = [...merged.values()].sort((a, b) =>
-      a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    const ordered = mergeMessagePages(messagesRef.current[roomId] || [], incoming.map(normalizeMessage))
     messagesRef.current = { ...messagesRef.current, [roomId]: ordered }
     setMessagesByChat(messagesRef.current)
   }, [])
 
-  // On rejoin, page back until we reach a message already known to this client.
-  // A first visit loads the latest 50 messages; reconnects recover any missed pages.
+  const fetchHistoryPage = useCallback(async (roomId, cursor = null) => {
+    const result = await apiRequest(roomHistoryPath(activeWorkspace.id, roomId, cursor), { authenticated: true })
+    return { messages: result.data?.messages || [], pagination: result.data?.pagination || {} }
+  }, [activeWorkspace.id])
+
+  // Initial history and rejoin recovery use 30-message pages. Only move the
+  // older-history frontier if synchronization reaches an equally old/older page.
   const loadHistory = useCallback(async (roomId) => {
     const generation = ++historyGeneration.current
     const hasAnchor = Object.hasOwn(historyAnchors.current, roomId)
     const anchor = historyAnchors.current[roomId]
     let newest = null
     let cursor = null
+    const seenCursors = new Set()
+    const isCurrent = () => generation === historyGeneration.current && activeRoomRef.current === roomId
+    updateHistory(roomId, { syncing: true, loadingOlder: false, olderError: '' })
     try {
       do {
-        const query = new URLSearchParams({ limit: '50' })
-        if (cursor) query.set('cursor', cursor)
-        const result = await apiRequest(
-          `/api/workspaces/${activeWorkspace.id}/rooms/${roomId}/messages?${query}`,
-          { authenticated: true },
-        )
-        if (generation !== historyGeneration.current || activeRoomRef.current !== roomId) return
-        const history = result.data?.messages || []
-        if (!cursor) newest = history.at(-1)?.id || null
-        mergeMessages(roomId, history)
-        if (!hasAnchor || history.some((message) => message.id === anchor)) break
-        const next = result.data?.pagination?.nextCursor
-        if (!next || next === cursor) break
+        const page = await fetchHistoryPage(roomId, cursor)
+        if (!isCurrent()) return
+        if (!cursor) newest = page.messages.at(-1)?.id || null
+        mergeMessages(roomId, page.messages)
+        updateHistory(roomId, (previous) => advanceHistoryPagination(previous, page))
+        if (!hasAnchor || page.messages.some((message) => message.id === anchor)) break
+        const next = page.pagination?.nextCursor
+        if (!next || seenCursors.has(next)) break
+        seenCursors.add(next)
         cursor = next
       } while (cursor)
       historyAnchors.current[roomId] = newest
     } catch (err) {
-      if (generation === historyGeneration.current) setError(err.message || 'Unable to load messages for this room.')
+      if (isCurrent()) setError(err.message || 'Unable to load messages for this room.')
+    } finally {
+      if (isCurrent()) updateHistory(roomId, { syncing: false })
     }
-  }, [activeWorkspace.id, mergeMessages])
+  }, [fetchHistoryPage, mergeMessages, updateHistory])
+
+  // Reverse pagination is independent of the recent-history/reconnect cursor.
+  const loadOlderMessages = useCallback(async () => {
+    const roomId = activeRoomRef.current
+    const state = historyStateRef.current[roomId]
+    if (!roomId || !state?.hasMore || !state.nextCursor || state.syncing || state.loadingOlder) return
+    const generation = historyGeneration.current
+    const cursor = state.nextCursor
+    const isCurrent = () => generation === historyGeneration.current && activeRoomRef.current === roomId
+    updateHistory(roomId, { loadingOlder: true, olderError: '' })
+    try {
+      const page = await fetchHistoryPage(roomId, cursor)
+      if (!isCurrent()) return
+      mergeMessages(roomId, page.messages)
+      updateHistory(roomId, (previous) => {
+        const next = advanceHistoryPagination(previous, page, { older: true })
+        // Prevent a malformed/stale server cursor from causing a request loop.
+        return next.nextCursor === cursor ? { ...next, hasMore: false, nextCursor: null } : next
+      })
+    } catch (err) {
+      if (isCurrent()) updateHistory(roomId, { olderError: err.message || 'Unable to load older messages.' })
+    } finally {
+      if (isCurrent()) updateHistory(roomId, { loadingOlder: false })
+    }
+  }, [fetchHistoryPage, mergeMessages, updateHistory])
 
   // Load the real rooms belonging to the selected workspace.
   useEffect(() => {
@@ -305,11 +341,18 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
           header,
           roomId: activeChannelId,
           messages,
+          hasOlder: Boolean(history.hasMore),
+          historyLoading: Boolean(history.syncing),
+          loadingOlder: Boolean(history.loadingOlder),
+          olderError: history.olderError || '',
+          onLoadOlder: loadOlderMessages,
           emptyLabel: loadingRooms
             ? 'Loading workspace rooms…'
-            : activeChannel
-              ? `No messages yet. Start the conversation in #${activeChannel.name}.`
-              : 'This workspace does not have any accessible rooms yet.',
+            : history.syncing
+              ? 'Loading messages…'
+              : activeChannel
+                ? `No messages yet. Start the conversation in #${activeChannel.name}.`
+                : 'This workspace does not have any accessible rooms yet.',
           onSend: sendMessage,
           onToggleReaction: () => {},
           onAddReaction: () => {},

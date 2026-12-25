@@ -19,7 +19,7 @@ export default function MessageItem({
   }
 
   return (
-    <article className="message">
+    <article className="message" data-message-id={message.id}>
       <Avatar
         initials={message.author.initials}
         color={message.author.color}

@@ -46,7 +46,7 @@ export default function WorkspaceLayout({
           onClose={onCloseChannels}
         />
 
-        <ChatArea
+        <ChatArea key={chatProps.roomId || 'no-room'}
           {...chatProps}
           onOpenNav={onOpenNav}
           onOpenChannels={onOpenChannels}
