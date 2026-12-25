@@ -196,7 +196,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   const sendMessage = (text) => {
     if (!activeChannel || !socketRef.current?.isConnected()) {
       setError('Realtime chat is reconnecting. Please try sending again in a moment.')
-      return
+      return false
     }
     const sent = socketRef.current.sendMessage({
       workspaceId: activeWorkspace.id,
@@ -204,8 +204,12 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
       content: text,
       clientMessageId: crypto.randomUUID(),
     })
-    if (!sent) setError('Message was not sent. Please try again.')
-    else setError('')
+    if (!sent) {
+      setError('Message was not sent. Please try again.')
+      return false
+    }
+    setError('')
+    return true
   }
 
   const updateChannelDetails = (patch) => {
@@ -219,16 +223,25 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
     }))
   }
 
-  const renameChannel = (name) => {
-    // Room renaming is intentionally not exposed until a backend rename API exists.
-    setChannelDetails((current) => ({
-      ...current,
-      [activeChannel.name]: {
-        ...(current[activeChannel.name] || createEmptyChannelDetails(activeChannel.name)),
-        topic: current[activeChannel.name]?.topic || '',
-        displayName: name,
-      },
-    }))
+  const renameChannel = async (name) => {
+    if (!activeChannel || !activeWorkspace?.id) return
+    try {
+      const result = await apiRequest(
+        `/api/workspaces/${activeWorkspace.id}/rooms/${activeChannel.id}`,
+        { method: 'PATCH', authenticated: true, body: { name } },
+      )
+      const updatedRoom = result.data
+      setChannels((current) => current.map((room) =>
+        room.id === updatedRoom.id ? { ...room, ...updatedRoom } : room,
+      ))
+      setChannelDetails((current) => ({
+        ...current,
+        [updatedRoom.name]: current[activeChannel.name] || createEmptyChannelDetails(updatedRoom.name),
+      }))
+      setError('')
+    } catch (err) {
+      setError(err.message || 'Unable to rename this channel.')
+    }
   }
 
   const header = useMemo(() => ({
