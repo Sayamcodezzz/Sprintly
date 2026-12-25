@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AuthLayout from './AuthLayout'
-import { apiRequest, setAccessToken } from '../../api'
+import { apiRequest } from '../../api'
 
-export default function WorkspaceSelectionPage({ onSelectWorkspace }) {
+export default function WorkspaceSelectionPage({ onSelectWorkspace, onLogout }) {
   const [workspaces, setWorkspaces] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -24,14 +25,15 @@ export default function WorkspaceSelectionPage({ onSelectWorkspace }) {
   }, [])
 
   const logout = async () => {
+    if (loggingOut) return
     setError('')
+    setLoggingOut(true)
     try {
-      await apiRequest('/api/auth/logout', { method: 'POST' })
-      setAccessToken(null)
-      onSelectWorkspace?.(null)
-      navigate('/sign-in')
+      await onLogout()
     } catch (err) {
       setError(err.message)
+    } finally {
+      setLoggingOut(false)
     }
   }
 
@@ -56,6 +58,7 @@ export default function WorkspaceSelectionPage({ onSelectWorkspace }) {
             type="button"
             className="workspace-horizontal-card"
             key={workspace.id}
+            disabled={loggingOut}
             onClick={() => selectWorkspace(workspace)}
           >
             <span className="workspace-icon">{(workspace.workspaceName || workspace.name || 'S').charAt(0).toUpperCase()}</span>
@@ -67,8 +70,8 @@ export default function WorkspaceSelectionPage({ onSelectWorkspace }) {
           </button>
         ))}
         <div className="selection-actions">
-          <button type="button" className="auth-button-secondary" onClick={() => navigate('/workspace-onboarding')}>Create or join workspace</button>
-          <button type="button" className="auth-text-button" onClick={logout}>Logout</button>
+          <button type="button" className="auth-button-secondary" disabled={loggingOut} onClick={() => navigate('/workspace-onboarding')}>Create or join workspace</button>
+          <button type="button" className="auth-text-button" onClick={logout} disabled={loggingOut}>{loggingOut ? 'Logging out…' : 'Logout'}</button>
         </div>
       </div>
     </AuthLayout>

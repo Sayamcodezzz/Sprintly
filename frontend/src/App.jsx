@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { WorkspaceContext } from './context/WorkspaceContext'
+import { logoutSession } from './api'
+import { PENDING_INVITE_KEY } from './services/workspace.service'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import Workspace from './pages/Workspace'
@@ -42,6 +44,15 @@ function AppRoutes() {
     navigate(pathname, { replace: true })
   }
 
+  const logout = async () => {
+    // The backend revokes the current refresh-token session and clears its cookie.
+    await logoutSession()
+    sessionStorage.removeItem('sprintly-current-user')
+    sessionStorage.removeItem(PENDING_INVITE_KEY)
+    setWorkspace(null)
+    navigate('/sign-in', { replace: true })
+  }
+
   const handleNavigate = (navId) => {
     if (navId === 'tasks') {
       navigate('/my-tasks')
@@ -57,7 +68,7 @@ function AppRoutes() {
   }
 
   return (
-    <WorkspaceContext.Provider value={{ activeWorkspace, switchWorkspace, setWorkspace }}>
+    <WorkspaceContext.Provider value={{ activeWorkspace, switchWorkspace, setWorkspace, logout }}>
     <Routes>
       <Route path="/" element={<Navigate to="/sign-in" replace />} />
       <Route path="/sign-in" element={<SignInForm />} />
@@ -74,6 +85,7 @@ function AppRoutes() {
           <WorkspaceSelectionPage
             activeWorkspace={activeWorkspace}
             onSelectWorkspace={setWorkspace}
+            onLogout={logout}
           />
         }
       />

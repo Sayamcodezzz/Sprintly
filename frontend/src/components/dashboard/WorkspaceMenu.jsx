@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import Icon from '../icons/Icon'
 import { useWorkspace } from '../../context/WorkspaceContext'
 import { apiRequest } from '../../api'
+import { getSavedUser } from '../../api/tasks'
 import { createWorkspaceInvite } from '../../services/workspace.service'
 
 const label = (workspace) => workspace?.workspaceName || workspace?.name || 'Workspace'
@@ -125,6 +126,8 @@ export default function WorkspaceMenu({ onNavigateAway }) {
   const [workspaces, setWorkspaces] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [logoutError, setLogoutError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
   const [dialog, setDialog] = useState(null)
   const [position, setPosition] = useState(null)
   const trigger = useRef(null)
@@ -132,6 +135,9 @@ export default function WorkspaceMenu({ onNavigateAway }) {
   const panelId = useId()
   const current = workspaces.find((item) => item.id === workspace?.id) || workspace
   const owner = current?.role === 'OWNER'
+  const canSwitch = Boolean(workspace?.id) && !loading && !error && !loggingOut &&
+    workspaces.some((item) => item.id !== workspace.id)
+  const accountEmail = current?.userEmail || getSavedUser()?.email || 'Your account'
   const close = () => { setOpen(false); setListOpen(false) }
 
   const refresh = async () => {
@@ -154,6 +160,7 @@ export default function WorkspaceMenu({ onNavigateAway }) {
       width: Math.min(280, window.innerWidth - 16),
       maxHeight: Math.max(120, rect.top - 16),
     })
+    setLogoutError('')
     setOpen(true)
     void refresh()
   }
@@ -183,11 +190,24 @@ export default function WorkspaceMenu({ onNavigateAway }) {
   if (!workspace) return null
 
   const choose = (item) => {
+    if (!canSwitch || item.id === workspace.id || !workspaces.some((entry) => entry.id === item.id)) return
     close()
     context.switchWorkspace(item)
     onNavigateAway?.()
   }
   const showDialog = (mode) => { close(); setDialog(mode) }
+  const logout = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    setLogoutError('')
+    try {
+      await context.logout()
+    } catch (err) {
+      setLogoutError(err.message || 'Unable to log out. Please try again.')
+    } finally {
+      setLoggingOut(false)
+    }
+  }
   const rename = (updated) => {
     const next = { ...current, ...updated, workspaceName: updated.name }
     context.setWorkspace(next)
@@ -197,29 +217,45 @@ export default function WorkspaceMenu({ onNavigateAway }) {
   return (
     <div className="workspace-menu">
       <button type="button" ref={trigger} className="workspace-menu__trigger" aria-expanded={open}
-        aria-controls={panelId} onClick={openMenu} aria-label={`Workspace menu for ${label(current)}`}>
+        aria-controls={panelId} disabled={loggingOut} onClick={openMenu} aria-label={`Workspace menu for ${label(current)}`}>
         <WorkspaceIdentity workspace={current} />
         <Icon name="chevron-down" size={15} />
       </button>
       {open && position && createPortal(
         <div ref={panel} id={panelId} className="workspace-menu__popover" style={position} aria-label="Workspace menu">
-          <button type="button" className="workspace-menu__current" onClick={() => setListOpen((value) => !value)} aria-expanded={listOpen}>
+          <button type="button" className="workspace-menu__current" disabled={!canSwitch}
+            onClick={() => setListOpen((value) => !value)} aria-expanded={canSwitch && listOpen}
+            title={canSwitch ? 'Switch workspace' : loading ? 'Loading workspace memberships' : error ? 'Unable to load memberships' : 'You belong to only this workspace'}>
             <WorkspaceIdentity workspace={current} />
-            <Icon name={listOpen ? 'chevron-down' : 'chevron-right'} size={15} />
+            <Icon name={canSwitch && listOpen ? 'chevron-down' : 'chevron-right'} size={15} />
           </button>
-          {listOpen && <div className="workspace-menu__list">
-            <span className="workspace-menu__list-label">Switch workspace</span>
-            {loading ? <p role="status">Loading workspaces…</p> : error ? <div role="alert"><p>{error}</p><button type="button" onClick={refresh} className="workspace-menu__retry">Retry</button></div>
-              : workspaces.map((item) => (
-                <button type="button" className={`workspace-menu__choice ${item.id === workspace.id ? 'is-selected' : ''}`} key={item.id} onClick={() => choose(item)}>
-                  <WorkspaceIdentity workspace={item} selected={item.id === workspace.id} />
+          {loading && <p className="workspace-menu__status" role="status">Loading workspaces…</p>}
+          {!loading && error && <div className="workspace-menu__status" role="alert"><p>{error}</p><button type="button" onClick={refresh} disabled={loggingOut} className="workspace-menu__retry">Retry</button></div>}
+          {!loading && !error && !canSwitch && !loggingOut && <p className="workspace-menu__status">No other workspaces to switch to.</p>}
+          {canSwitch && listOpen && <div className="workspace-menu__list" aria-label="Your workspaces">
+            <div className="workspace-menu__account" title={accountEmail}>
+              <span className="workspace-menu__account-avatar">{initials(accountEmail.split('@')[0])}</span>
+              <span>{accountEmail}</span>
+            </div>
+            {[...workspaces].sort((a, b) => Number(b.id === workspace.id) - Number(a.id === workspace.id)).map((item) => {
+              const selected = item.id === workspace.id
+              return (
+                <button type="button" className={`workspace-menu__choice ${selected ? 'is-selected' : ''}`}
+                  key={item.id} disabled={selected} aria-current={selected ? 'true' : undefined} onClick={() => choose(item)}>
+                  <WorkspaceIdentity workspace={item} selected={selected} />
                 </button>
-              ))}
-            {!loading && !error && !workspaces.length && <p>No workspaces found.</p>}
+              )
+            })}
           </div>}
           <div className="workspace-menu__actions">
-            <button type="button" onClick={() => showDialog('settings')}><Icon name="settings" size={17} /><span>Workspace settings</span></button>
-            <button type="button" onClick={() => showDialog('invite')} disabled={!owner} title={!owner ? 'Only workspace owners can invite members' : undefined}><Icon name="users" size={17} /><span>Invite members</span></button>
+            <button type="button" disabled={loggingOut} onClick={() => showDialog('settings')}><Icon name="settings" size={17} /><span>Workspace settings</span></button>
+            <button type="button" onClick={() => showDialog('invite')} disabled={!owner || loggingOut} title={!owner ? 'Only workspace owners can invite members' : undefined}><Icon name="users" size={17} /><span>Invite members</span></button>
+          </div>
+          <div className="workspace-menu__actions workspace-menu__session">
+            <button type="button" onClick={logout} disabled={loggingOut}>
+              <Icon name="log-out" size={17} /><span>{loggingOut ? 'Logging out…' : 'Log out'}</span>
+            </button>
+            {logoutError && <p className="workspace-menu__logout-error" role="alert">{logoutError}</p>}
           </div>
         </div>, document.body,
       )}

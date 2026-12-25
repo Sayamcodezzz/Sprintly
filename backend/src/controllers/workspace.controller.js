@@ -88,6 +88,7 @@ const getListOfAllWorkSpace = async (req, res) => {
             user: {
                 select: {
                     name: true,
+                    email: true,
                 }
             },
             workspace: {
@@ -110,6 +111,7 @@ const getListOfAllWorkSpace = async (req, res) => {
         workspaceName: membership.workspace.name,
         slug: membership.workspace.slug,
         userName: membership.user.name,
+        userEmail: membership.user.email,
         role: membership.role,
         joinedAt: membership.joinedAt
     }));

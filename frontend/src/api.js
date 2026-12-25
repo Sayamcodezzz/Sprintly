@@ -20,6 +20,7 @@ export const setAccessToken = (token) => {
 }
 
 let refreshInFlight = null
+let logoutInFlight = null
 
 const requestNewAccessToken = async () => {
   const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
@@ -40,6 +41,7 @@ const requestNewAccessToken = async () => {
 }
 
 const refreshAccessToken = () => {
+  if (logoutInFlight) return Promise.reject(new Error('Logging out.'))
   if (!refreshInFlight) {
     refreshInFlight = requestNewAccessToken().finally(() => { refreshInFlight = null })
   }
@@ -48,6 +50,7 @@ const refreshAccessToken = () => {
 
 export const apiRequest = async (path, options = {}) => {
   const { authenticated = false, ...requestOptions } = options
+  if (authenticated && logoutInFlight) throw new Error('Logging out.')
   const send = (token) => {
     const headers = new Headers(requestOptions.headers || {})
     let body = requestOptions.body
@@ -85,4 +88,16 @@ export const apiRequest = async (path, options = {}) => {
     throw new Error(result.message || `Request failed (${response.status}).`)
   }
   return result
+}
+
+export const logoutSession = () => {
+  if (!logoutInFlight) {
+    logoutInFlight = (async () => {
+      // Wait for any token rotation already underway before revoking the cookie session.
+      if (refreshInFlight) await refreshInFlight.catch(() => {})
+      await apiRequest('/api/auth/logout', { method: 'POST' })
+      setAccessToken(null)
+    })().finally(() => { logoutInFlight = null })
+  }
+  return logoutInFlight
 }
