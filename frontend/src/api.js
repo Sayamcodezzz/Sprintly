@@ -9,6 +9,8 @@ const readResponse = async (response) => {
   return response.json()
 }
 
+export const getAccessToken = () => sessionStorage.getItem(ACCESS_TOKEN_KEY)
+
 export const setAccessToken = (token) => {
   if (token) {
     sessionStorage.setItem(ACCESS_TOKEN_KEY, token)
@@ -57,7 +59,7 @@ export const apiRequest = async (path, options = {}) => {
     })
   }
 
-  let token = authenticated ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null
+  let token = authenticated ? getAccessToken() : null
   if (authenticated && !token) {
     token = await refreshAccessToken()
   }
