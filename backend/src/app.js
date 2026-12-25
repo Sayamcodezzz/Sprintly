@@ -36,53 +36,52 @@ app.use("/api/github", githubRoutes);
 
 app.use("/api", messageRoutes);
 
-// app.get("/health", async (req, res) => {
-//     const health = {
-//         server: "ok",
-//         database: "unknown",
-//         redisPublisher: "unknown",
-//         redisSubscriber: "unknown"
-//     };
+app.get("/health", async (req, res) => {
+    const health = {
+        server: "ok",
+        database: "unknown",
+        redisPublisher: "unknown",
+        redisSubscriber: "unknown"
+    };
 
-//     try {
-//         await Prisma.$queryRaw`SELECT 1`;
-//         health.database = "ok";
-//     } catch (error) {
-//         health.database = "unavailable";
-//     }
+    try {
+        await Prisma.$queryRaw`SELECT 1`;
+        health.database = "ok";
+    } catch (error) {
+        health.database = "unavailable";
+    }
 
-//     const checkRedis = async (client) => {
-//         if (client.status !== "ready") {
-//             return "unavailable";
-//         }
+    const checkRedis = async (client) => {
+        if (client.status !== "ready") {
+            return "unavailable";
+        }
 
-//         try {
-//             await client.ping();
-//             return "ok";
-//         } catch (error) {
-//             return "unavailable";
-//         }
-//     };
+        try {
+            await client.ping();
+            return "ok";
+        } catch (error) {
+            return "unavailable";
+        }
+    };
 
-//     const [publisher, subscriber] = await Promise.all([
-//         checkRedis(redisPublisher),
-//         checkRedis(redisSubscriber)
-//     ]);
+    const [publisher, subscriber] = await Promise.all([
+        checkRedis(redisPublisher),
+        checkRedis(redisSubscriber)
+    ]);
 
-//     health.redisPublisher = publisher;
-//     health.redisSubscriber = subscriber;
+    health.redisPublisher = publisher;
+    health.redisSubscriber = subscriber;
 
-//     const healthy = Object.values(health)
-//         .every(status => status === "ok");
+    const healthy = Object.values(health)
+        .every(status => status === "ok");
 
-//     return res.status(healthy ? 200 : 503).json({
-//         success: healthy,
-//         health
-//     });
-// });
+    return res.status(healthy ? 200 : 503).json({
+        success: healthy,
+        health
+    });
+});
 
 
 app.use(errorMiddleware);
 
 export default app;
-
