@@ -79,7 +79,10 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
       try {
         const result = await apiRequest(`/api/workspaces/${activeWorkspace.id}/rooms`, { authenticated: true })
         if (cancelled) return
-        const rooms = result.data || []
+        const rooms = (result.data || []).map((room) => ({
+          ...room,
+          icon: room.type === 'PRIVATE' ? 'lock' : 'hash',
+        }))
         setChannels(rooms)
         setActiveChannelId((current) =>
           current && rooms.some((room) => room.id === current) ? current : rooms[0]?.id || null,
@@ -149,7 +152,15 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
         )
         if (cancelled) return
         const history = (result.data?.messages || []).map(normalizeMessage)
-        setMessagesByChat((current) => ({ ...current, [activeChannelId]: history }))
+        setMessagesByChat((current) => {
+          const merged = new Map()
+          for (const message of history) merged.set(message.id, message)
+          for (const message of current[activeChannelId] || []) merged.set(message.id, message)
+          const ordered = [...merged.values()].sort((a, b) =>
+            new Date(a.createdAt) - new Date(b.createdAt),
+          )
+          return { ...current, [activeChannelId]: ordered }
+        })
         setError('')
       } catch (err) {
         if (!cancelled) setError(err.message || 'Unable to load messages for this room.')
@@ -184,7 +195,10 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
         authenticated: true,
         body: { name, type: 'PUBLIC' },
       })
-      const room = result.data
+      const room = {
+        ...result.data,
+        icon: result.data.type === 'PRIVATE' ? 'lock' : 'hash',
+      }
       setChannels((current) => [...current, room])
       setActiveChannelId(room.id)
       setError('')
@@ -230,7 +244,10 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
         `/api/workspaces/${activeWorkspace.id}/rooms/${activeChannel.id}`,
         { method: 'PATCH', authenticated: true, body: { name } },
       )
-      const updatedRoom = result.data
+      const updatedRoom = {
+        ...result.data,
+        icon: result.data.type === 'PRIVATE' ? 'lock' : 'hash',
+      }
       setChannels((current) => current.map((room) =>
         room.id === updatedRoom.id ? { ...room, ...updatedRoom } : room,
       ))
