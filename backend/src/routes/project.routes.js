@@ -2,6 +2,9 @@
 import { Router } from "express";
 import authenticate from "../middleware/auth.middleware.js";
 import projectController from "../controllers/project.controller.js";
+import taskController from "../controllers/task.controller.js";
+import validate from "../middleware/validate.middleware.js";
+import { createTaskSchema } from "../validators/task.validator.js";
 
 const router = Router();
 
@@ -66,7 +69,8 @@ router.delete(
 router.post(
     "/projects/:projectId/tasks",
     authenticate,
-    projectController.createTask
+    validate(createTaskSchema),
+    taskController.createTask
 );
 
 // Get all project tasks

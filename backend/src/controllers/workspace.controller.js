@@ -2,9 +2,10 @@
 import Prisma from "../config/db.js";
 import crypto from "node:crypto";
 import AppError from "../utils/AppError.js";
-import { join } from "node:path";
-import { stat } from "node:fs";
-import { success } from "zod";
+import {
+    requireWorkspaceMember,
+    visibleProjectsWhere,
+} from "../services/access.service.js";
 
 const createWorkspace = async (req, res) => {
     const { name } = req.body;
@@ -174,17 +175,16 @@ const getWorkspaceMembers = async (req, res) => {
     });
 };
 
+
 const getWorkspaceById = async (req, res) => {
     const { workspaceId } = req.params;
 
-    // fint the logged-in user membership in this workspace 
-
-    const membership = await Prisma.user.findUnique({
+    const membership = await Prisma.workspaceMember.findUnique({
         where: {
             userId_workspaceId: {
                 userId: req.user.id,
                 workspaceId,
-            }
+            },
         },
         select: {
             id: true,
@@ -196,98 +196,45 @@ const getWorkspaceById = async (req, res) => {
                     name: true,
                     slug: true,
                     createdAt: true,
-                }
-            }
+                },
+            },
         },
-    })
-
-    // check whether this user belongs to this workspace
+    });
 
     if (!membership) {
-        throw new AppError("Workspace not found or you do not have access."),
-        404
+        throw new AppError("Workspace not found or you do not have access.", 404);
     }
 
     return res.status(200).json({
         success: true,
         message: "Workspace fetched successfully",
         data: {
-            id: membership.workspaceId,
-            name: membership.workspaceName,
-            slug: membership.worskspace.slug,
-            createdAt: membership.worskspace.createdAt,
+            id: membership.workspace.id,
+            name: membership.workspace.name,
+            slug: membership.workspace.slug,
+            createdAt: membership.workspace.createdAt,
             membership: {
                 id: membership.id,
                 role: membership.role,
                 joinedAt: membership.joinedAt,
-            }
-        }
-    })
-}
+            },
+        },
+    });
+};
 
 const getWorkSpaceProjects = async (req, res) => {
-    const { worskspaceId } = req.params;
+    const { workspaceId } = req.params;
 
-    // verify workspace membership
-    const currentMembership = await Prisma.workspaceMember.findUnique({
-        where: {
-            userId_workspaceId: {
-                userId: req.user.id,
-                workspaceId,
-            }
-        },
-        select: {
-            id: true,
-            role: true,
-        }
-    });
+    const membership = await requireWorkspaceMember(req.user.id, workspaceId);
 
-    if (!currentMembership) {
-        throw new AppError("You are not a member of this workspace"),
-        403
-    };
-
-    // build project visibility filter 
-    const projectFilter = {
-        workspaceId,
-        OR: [
-
-            // All public project 
-            {
-
-                visibility: "PUBLIC",
-            },
-
-            // Private project where the user is a project member 
-
-            {
-                visibility: "PRIVATE",
-                members: {
-                    some: {
-                        workspaceMemberId: currentMembership.id,
-                    },
-                },
-            },
-
-        ],
-    };
-
-
-    // Workspace owner can see every project
-    if (currentMembership.role === "OWNER") {
-        delete projectFilter.OR;
-    }
-
-    // fetch project 
-
-    const project = await Prisma.project.findMany({
-        where: projectFilter,
+    const projects = await Prisma.project.findMany({
+        where: visibleProjectsWhere(workspaceId, membership),
         select: {
             id: true,
             name: true,
-            slug: true,
             description: true,
             status: true,
+            visibility: true,
             startDate: true,
             dueDate: true,
             createdBy: {
@@ -297,123 +244,62 @@ const getWorkSpaceProjects = async (req, res) => {
                             id: true,
                             name: true,
                             avatar: true,
-                        }
-                    }
-                }
+                        },
+                    },
+                },
             },
             _count: {
                 select: {
                     members: true,
                     tasks: true,
-                }
-            }
-
+                },
+            },
         },
         orderBy: {
             createdAt: "desc",
-        }
-
-    })
+        },
+    });
 
     return res.status(200).json({
         success: true,
         message: "Workspace projects fetched successfully.",
         data: projects,
     });
+};
 
-}
+const getWorkSpaceOverview = async (req, res) => {
+    const { workspaceId } = req.params;
 
-const getWorkSpaceOverview = async(req,res)=>{
-    const {worskspaceId} = req.params;
+    const membership = await requireWorkspaceMember(req.user.id, workspaceId);
 
-    const currentMembership= await Prisma.workspaceMember.findUnique({
-        where :{
-            userId_workspaceId: {
-                userId: req.user.id,
-                worskspaceId,
-            }
-        },
-        select:{
-            id:true,
-            role:true,
-        }
+    const projectWhere = visibleProjectsWhere(workspaceId, membership);
 
-    });
-
-
-    if(!currentMembership){
-        throw new AppError ("You are not a member of this workspace",
-            403
-        );
-    };
-
-    // build project visibility 
-
-    const projectFilter = {
-         workspaceId,
-         OR:[
-            {visibility:"PUBLIC"},
-            {visibility:"PRIVATE",
-                members:{
-                    some:{
-                        workspaceMemberId:currentMembership.id
-                    }
-                }
-            }
-         ],
-    };
-
-
-    // owner can see all projct
-    if(currentMembership.role==="OWNER"){
-        delete projectFilter.OR;
-    }
-
-    // FETCH COUNTS 
-
-    const [totalMembers, totalProjects, activeProjects, inactveProjects, completedProjects]= await Promise.all([
-        Prisma.workspaceMember.count({
-            where:{workspaceId},
-        }),
-        Prisma.project.count({
-            where:projectFilter,
-        }),
-        Prisma.project.count({
-            where:{
-                ...projectFilter,
-                status:"ACTIVE"
-            }
-        }),
-         Prisma.project.count({
-            where:{
-                ...projectFilter,
-                status:"INACTIVE"
-            }
-        }),
-         Prisma.project.count({
-            where:{
-                ...projectFilter,
-                status:"COMPLETED"
-            }
-        }),
-        
+    const [
+        totalMembers,
+        totalProjects,
+        activeProjects,
+        inactiveProjects,
+        completedProjects,
+    ] = await Promise.all([
+        Prisma.workspaceMember.count({ where: { workspaceId } }),
+        Prisma.project.count({ where: projectWhere }),
+        Prisma.project.count({ where: { ...projectWhere, status: "ACTIVE" } }),
+        Prisma.project.count({ where: { ...projectWhere, status: "INACTIVE" } }),
+        Prisma.project.count({ where: { ...projectWhere, status: "COMPLETED" } }),
     ]);
-    
-    res.status(200).json({
-        success:true,
-        message:"Workspace overview fetched successfully",
-        data:{
+
+    return res.status(200).json({
+        success: true,
+        message: "Workspace overview fetched successfully",
+        data: {
             totalMembers,
-            totalMembers,
+            totalProjects,
             activeProjects,
-            inactveProjects,
+            inactiveProjects,
             completedProjects,
-        }
-    })
-
-
-}
-
+        },
+    });
+};
 
 export default {
     createWorkspace,
