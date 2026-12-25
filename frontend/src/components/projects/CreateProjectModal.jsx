@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Icon from '../icons/Icon'
+import { fetchWorkspaceMembers, getLoggedInUserId, getSavedUser } from '../../api/tasks'
 
 export default function CreateProjectModal({
   isOpen,
-  members = [],
-  currentMemberId,
+  workspaceId,
   onClose,
   onCreateProject,
 }) {
@@ -14,6 +14,14 @@ export default function CreateProjectModal({
   const [startDate, setStartDate] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [selectedMemberIds, setSelectedMemberIds] = useState([])
+  const [members, setMembers] = useState([])
+  const [memberQuery, setMemberQuery] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [membersReady, setMembersReady] = useState(false)
+  const [membersError, setMembersError] = useState('')
+  const [reloadMembers, setReloadMembers] = useState(0)
+  const pickerId = useId()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -25,23 +33,67 @@ export default function CreateProjectModal({
     setStartDate('')
     setDueDate('')
     setSelectedMemberIds([])
+    setMembers([])
+    setMembersReady(false)
+    setMembersLoading(false)
+    setMembersError('')
+    setPickerOpen(false)
+    setMemberQuery('')
     setError('')
   }, [isOpen])
 
   useEffect(() => {
+    if (!isOpen || visibility !== 'PRIVATE' || !workspaceId) return
+    let active = true
+    setMembersLoading(true)
+    setMembersReady(false)
+    setMembersError('')
+    fetchWorkspaceMembers(workspaceId)
+      .then((response) => {
+        if (!active) return
+        const workspaceMembers = response.data || []
+        setMembers(workspaceMembers)
+        setSelectedMemberIds((previous) => previous.filter((id) => workspaceMembers.some((member) => member.id === id)))
+        setMembersReady(true)
+      })
+      .catch((err) => {
+        if (active) setMembersError(err.message || 'Unable to load workspace members.')
+      })
+      .finally(() => { if (active) setMembersLoading(false) })
+    return () => { active = false }
+  }, [isOpen, visibility, workspaceId, reloadMembers])
+
+  useEffect(() => {
     if (!isOpen) return undefined
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !submitting) {
+        if (pickerOpen) setPickerOpen(false)
+        else onClose()
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose])
+  }, [isOpen, onClose, pickerOpen, submitting])
 
   if (!isOpen) return null
 
-  const selectableMembers = members.filter(
-    (member) => member.id !== currentMemberId,
-  )
+  const userId = getLoggedInUserId() || getSavedUser()?.id
+  const currentMemberId = members.find((member) => member.user?.id === userId)?.id
+  const selectableMembers = members.filter((member) => member.id !== currentMemberId)
+  const query = memberQuery.trim().toLowerCase()
+  const filteredMembers = selectableMembers.filter((member) =>
+    [member.user?.name, member.user?.email].some((value) => value?.toLowerCase().includes(query)))
+  const selectedMembers = selectableMembers.filter((member) => selectedMemberIds.includes(member.id))
+
+  const changeVisibility = (value) => {
+    setVisibility(value)
+    setPickerOpen(value === 'PRIVATE')
+    setSelectedMemberIds([])
+    setMemberQuery('')
+    setMembersReady(false)
+    setMembersLoading(value === 'PRIVATE')
+    setMembersError('')
+  }
 
   const toggleMember = (memberId) => {
     setSelectedMemberIds((prev) =>
@@ -76,9 +128,13 @@ export default function CreateProjectModal({
       visibility,
       startDate: startDate || null,
       dueDate: dueDate || null,
-      memberIds: selectedMemberIds,
+      memberIds: visibility === 'PRIVATE' ? selectedMemberIds : [],
     }
 
+    if (visibility === 'PRIVATE' && !membersReady) {
+      setError('Wait for workspace members to load before creating a private project.')
+      return
+    }
     setSubmitting(true)
     try {
       await onCreateProject(payload)
@@ -91,7 +147,7 @@ export default function CreateProjectModal({
   }
 
   return (
-    <div className="proj-modal-backdrop" onClick={onClose}>
+    <div className="proj-modal-backdrop" onClick={() => { if (!submitting) onClose() }}>
       <div
         className="proj-modal"
         role="dialog"
@@ -105,7 +161,7 @@ export default function CreateProjectModal({
               Create New Project
             </h2>
             <p className="proj-modal__subtitle">
-              Add a project to your workspace using Sprintly's project API.
+              Create a project and choose who can access it.
             </p>
           </div>
           <button
@@ -113,6 +169,7 @@ export default function CreateProjectModal({
             className="icon-btn"
             onClick={onClose}
             aria-label="Close modal"
+            disabled={submitting}
           >
             <Icon name="x" size={16} />
           </button>
@@ -152,7 +209,7 @@ export default function CreateProjectModal({
               <select
                 className="proj-field__input"
                 value={visibility}
-                onChange={(event) => setVisibility(event.target.value)}
+                onChange={(event) => changeVisibility(event.target.value)}
                 disabled={submitting}
               >
                 <option value="PUBLIC">Public (all workspace members)</option>
@@ -161,6 +218,68 @@ export default function CreateProjectModal({
             </label>
 
           </div>
+
+          {visibility === 'PRIVATE' && (
+            <div className="proj-field proj-private-members">
+              <span className="proj-field__label">Project members</span>
+              <button type="button" className="proj-field__input proj-member-trigger"
+                aria-expanded={pickerOpen} aria-controls={pickerId}
+                onClick={() => setPickerOpen((value) => !value)} disabled={submitting}>
+                <span>
+                  <Icon name="users" size={15} />
+                  {selectedMemberIds.length ? `${selectedMemberIds.length} member${selectedMemberIds.length === 1 ? '' : 's'} selected` : 'Select workspace members'}
+                </span>
+                <Icon name="chevron-down" size={16} />
+              </button>
+              {pickerOpen && (
+                <div className="proj-member-dropdown" id={pickerId}>
+                  <label className="proj-member-search">
+                    <Icon name="search" size={14} />
+                    <input type="search" value={memberQuery}
+                      onChange={(event) => setMemberQuery(event.target.value)}
+                      placeholder="Search members…" aria-label="Search workspace members" disabled={submitting} />
+                  </label>
+                  <div className="proj-member-options" role="group" aria-label="Select project members">
+                    {membersLoading ? <p className="proj-member-message" role="status">Loading workspace members…</p>
+                      : membersError ? <div className="proj-member-message" role="alert">
+                        {membersError}
+                        <button type="button" className="proj-clear-filters" onClick={() => setReloadMembers((value) => value + 1)}>Retry</button>
+                      </div>
+                      : filteredMembers.length === 0 ? <p className="proj-member-message">
+                        {selectableMembers.length === 0 ? 'No other workspace members.' : 'No matching members.'}
+                      </p>
+                      : filteredMembers.map((member) => (
+                        <label className="proj-member-option" key={member.id}>
+                          <input type="checkbox" checked={selectedMemberIds.includes(member.id)}
+                            onChange={() => toggleMember(member.id)} disabled={submitting} />
+                          <span className="proj-member-option__identity">
+                            <strong>{member.user?.name || member.user?.email || 'Member'}</strong>
+                            {member.user?.email && <small>{member.user.email}</small>}
+                          </span>
+                          <small>{member.role}</small>
+                        </label>
+                      ))}
+                  </div>
+                  <div className="proj-member-dropdown__footer">
+                    <span>{selectedMemberIds.length} selected</span>
+                    <button type="button" className="proj-clear-filters" onClick={() => setPickerOpen(false)}>Done</button>
+                  </div>
+                </div>
+              )}
+              {selectedMembers.length > 0 && (
+                <div className="proj-member-picker">
+                  {selectedMembers.map((member) => (
+                    <button key={member.id} type="button" className="proj-member-chip is-selected"
+                      onClick={() => toggleMember(member.id)} disabled={submitting}
+                      aria-label={`Remove ${member.user?.name || member.user?.email || 'member'}`}>
+                      {member.user?.name || member.user?.email || 'Member'} <Icon name="x" size={12} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <small className="proj-private-help">You are included automatically. Only you and selected members can access this private project.</small>
+            </div>
+          )}
 
           <div className="proj-field-row">
             <label className="proj-field">
@@ -186,30 +305,6 @@ export default function CreateProjectModal({
             </label>
           </div>
 
-          {selectableMembers.length > 0 && (
-            <div className="proj-field">
-              <span className="proj-field__label">
-                Add Members ({selectedMemberIds.length} selected)
-              </span>
-              <div className="proj-member-picker">
-                {selectableMembers.map((member) => {
-                  const checked = selectedMemberIds.includes(member.id)
-                  return (
-                    <button
-                      key={member.id}
-                      type="button"
-                      className={`proj-member-chip ${checked ? 'is-selected' : ''}`}
-                      onClick={() => toggleMember(member.id)}
-                      disabled={submitting}
-                    >
-                      <Icon name={checked ? 'check' : 'plus'} size={12} />
-                      <span>{member.user?.name || member.user?.email || 'Member'}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
 
           {error && (
             <p className="proj-modal__error" role="alert">
@@ -229,7 +324,7 @@ export default function CreateProjectModal({
             <button
               type="submit"
               className="btn proj-btn-primary"
-              disabled={submitting}
+              disabled={submitting || !workspaceId || (visibility === 'PRIVATE' && !membersReady)}
             >
               {submitting ? 'Creating...' : 'Create Project'}
             </button>

@@ -1,7 +1,7 @@
 import { email, success } from "zod";
 import Prisma from "../config/db.js";
 import AppError from "../utils/AppError.js";
-import projectSchema from "../validators/project.validator.js";
+import projectSchema, { updateProjectSchema } from "../validators/project.validator.js";
 import taskController from "./task.controller.js";
 const { createTask } = taskController;
 
@@ -184,23 +184,21 @@ const getProjectById = async (req, res) => {
     }
 
     // Check private project access
-    if (currentMembership.role !== "OWNER") {
-        if (project.visibility === "PRIVATE") {
-            const projectMembership = await Prisma.projectMember.findUnique({
-                where: {
-                    projectId_workspaceMemberId: {
-                        projectId,
-                        workspaceMemberId: currentMembership.id,
-                    },
+    if (project.visibility === "PRIVATE") {
+        const projectMembership = await Prisma.projectMember.findUnique({
+            where: {
+                projectId_workspaceMemberId: {
+                    projectId,
+                    workspaceMemberId: currentMembership.id,
                 },
-            });
+            },
+        });
 
-            if (!projectMembership) {
-                throw new AppError(
-                    "You do not have access to this project",
-                    403
-                );
-            }
+        if (!projectMembership) {
+            throw new AppError(
+                "You do not have access to this project",
+                403
+            );
         }
     }
 
@@ -297,10 +295,7 @@ const getProjectMembers = async (req, res) => {
     }
 
     // Check private project access
-    if (
-        currentMembership.role !== "OWNER" &&
-        project.visibility === "PRIVATE"
-    ) {
+    if (project.visibility === "PRIVATE") {
         const projectMembership = await Prisma.projectMember.findUnique({
             where: {
                 projectId_workspaceMemberId: {
@@ -400,10 +395,7 @@ const getTaskById = async (req, res) => {
     }
 
     // Check private project access
-    if (
-        currentMembership.role !== "OWNER" &&
-        project.visibility === "PRIVATE"
-    ) {
+    if (project.visibility === "PRIVATE") {
         const projectMembership = await Prisma.projectMember.findUnique({
             where: {
                 projectId_workspaceMemberId: {
@@ -502,13 +494,6 @@ const updateTask = async (req, res) => {
         throw new AppError("Project not found", 404);
     }
 
-    if (project.status !== "ACTIVE") {
-        throw new AppError(
-            "Tasks can only be modified in active projects",
-            400
-        );
-    }
-
     // Find current workspace membership
     const currentMembership = await Prisma.workspaceMember.findUnique({
         where: {
@@ -536,10 +521,17 @@ const updateTask = async (req, res) => {
     const isOwner = currentMembership.role === "OWNER";
     const isAdmin = projectMembership?.role === "ADMIN";
 
-    if (!isOwner && !projectMembership) {
+    if (!projectMembership && (project.visibility === "PRIVATE" || !isOwner)) {
         throw new AppError(
             "You do not have access to this project",
             403
+        );
+    }
+
+    if (project.status !== "ACTIVE") {
+        throw new AppError(
+            "Tasks can only be modified in active projects",
+            400
         );
     }
 
@@ -731,6 +723,7 @@ const updateProject = async (req, res) => {
                 id: true,
                 name: true,
                 workspaceId: true,
+                visibility: true,
                 startDate: true,
                 dueDate: true,
             },
@@ -762,7 +755,7 @@ const updateProject = async (req, res) => {
         }
 
         // 4. Check project ADMIN permission
-        if (membership.role !== "OWNER") {
+        if (project.visibility === "PRIVATE" || membership.role !== "OWNER") {
             const projectMembership =
                 await tx.projectMember.findUnique({
                     where: {
@@ -778,7 +771,7 @@ const updateProject = async (req, res) => {
 
             if (
                 !projectMembership ||
-                projectMembership.role !== "ADMIN"
+                (membership.role !== "OWNER" && projectMembership.role !== "ADMIN")
             ) {
                 throw new AppError(
                     "You are not authorized to update this project.",
@@ -855,6 +848,7 @@ const deleteProject = async (req, res) => {
                 id: true,
                 name: true,
                 workspaceId: true,
+                visibility: true,
             },
         });
 
@@ -883,8 +877,8 @@ const deleteProject = async (req, res) => {
             );
         }
 
-        // 3. Workspace OWNER can delete any project
-        if (membership.role !== "OWNER") {
+        // 3. A workspace OWNER may manage public projects; private projects require membership
+        if (project.visibility === "PRIVATE" || membership.role !== "OWNER") {
 
             // 4. Check project ADMIN permission
             const projectMembership =
@@ -902,7 +896,7 @@ const deleteProject = async (req, res) => {
 
             if (
                 !projectMembership ||
-                projectMembership.role !== "ADMIN"
+                (membership.role !== "OWNER" && projectMembership.role !== "ADMIN")
             ) {
                 throw new AppError(
                     "You are not authorized to delete this project.",
@@ -960,6 +954,7 @@ const addProjectMember = async (req, res) => {
             select: {
                 id: true,
                 workspaceId: true,
+                visibility: true,
             },
         });
 
@@ -988,8 +983,8 @@ const addProjectMember = async (req, res) => {
             );
         }
 
-        // 3. Only workspace OWNER or project ADMIN can add members
-        if (requester.role !== "OWNER") {
+        // 3. Private project membership is required even for workspace owners
+        if (project.visibility === "PRIVATE" || requester.role !== "OWNER") {
             const requesterProjectMembership =
                 await tx.projectMember.findUnique({
                     where: {
@@ -1003,7 +998,7 @@ const addProjectMember = async (req, res) => {
 
             if (
                 !requesterProjectMembership ||
-                requesterProjectMembership.role !== "ADMIN"
+                (requester.role !== "OWNER" && requesterProjectMembership.role !== "ADMIN")
             ) {
                 throw new AppError(
                     "You are not authorized to manage project members.",
@@ -1099,6 +1094,7 @@ const deleteProjectMember = async (req, res) => {
             select: {
                 id: true,
                 workspaceId: true,
+                visibility: true,
             },
         });
 
@@ -1127,8 +1123,8 @@ const deleteProjectMember = async (req, res) => {
             );
         }
 
-        // 3. Only workspace OWNER or project ADMIN can remove members
-        if (requester.role !== "OWNER") {
+        // 3. Private project membership is required even for workspace owners
+        if (project.visibility === "PRIVATE" || requester.role !== "OWNER") {
             const requesterProjectMembership =
                 await tx.projectMember.findUnique({
                     where: {
@@ -1142,7 +1138,7 @@ const deleteProjectMember = async (req, res) => {
 
             if (
                 !requesterProjectMembership ||
-                requesterProjectMembership.role !== "ADMIN"
+                (requester.role !== "OWNER" && requesterProjectMembership.role !== "ADMIN")
             ) {
                 throw new AppError(
                     "You are not authorized to manage project members.",
@@ -1239,18 +1235,12 @@ const deleteTask = async (req, res) => {
             id: true,
             workspaceId: true,
             status: true,
+            visibility: true,
         },
     });
 
     if (!project) {
         throw new AppError("Project not found", 404);
-    }
-
-    if (project.status !== "ACTIVE") {
-        throw new AppError(
-            "Tasks can only be deleted in active projects",
-            400
-        );
     }
 
     // Find workspace membership
@@ -1280,10 +1270,17 @@ const deleteTask = async (req, res) => {
     const isOwner = currentMembership.role === "OWNER";
     const isAdmin = projectMembership?.role === "ADMIN";
 
-    if (!isOwner && !projectMembership) {
+    if (!projectMembership && (project.visibility === "PRIVATE" || !isOwner)) {
         throw new AppError(
             "You do not have access to this project",
             403
+        );
+    }
+
+    if (project.status !== "ACTIVE") {
+        throw new AppError(
+            "Tasks can only be deleted in active projects",
+            400
         );
     }
 
@@ -1377,7 +1374,7 @@ const getProjectTasks = async (req, res) => {
     }
 
     // 3. Check project visibility
-    if (membership.role !== "OWNER") {
+    if (project.visibility === "PRIVATE") {
         const projectMembership = await Prisma.projectMember.findUnique({
             where: {
                 projectId_workspaceMemberId: {
@@ -1387,10 +1384,7 @@ const getProjectTasks = async (req, res) => {
             },
         });
 
-        if (
-            project.visibility === "PRIVATE" &&
-            !projectMembership
-        ) {
+        if (!projectMembership) {
             throw new AppError(
                 "You do not have access to this project.",
                 403

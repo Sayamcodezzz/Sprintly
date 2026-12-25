@@ -634,8 +634,7 @@ export default function Projects({ activeWorkspace, onNavigate }) {
       {/* Create Project Modal */}
       <CreateProjectModal
         isOpen={createModalOpen}
-        members={workspaceMembers}
-        currentMemberId={currentMember?.id || ''}
+        workspaceId={activeWorkspace.id}
         onClose={() => setCreateModalOpen(false)}
         onCreateProject={handleCreateProject}
       />

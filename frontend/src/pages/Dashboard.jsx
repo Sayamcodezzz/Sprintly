@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import Sidebar from '../components/dashboard/Sidebar'
 import DashboardHeader from '../components/dashboard/DashboardHeader'
 import ProjectHeader from '../components/dashboard/ProjectHeader'
-import CreateProjectModal from '../components/dashboard/CreateProjectModal'
+import CreateProjectModal from '../components/projects/CreateProjectModal'
+import { createProject } from '../api/tasks'
 import StatsGrid from '../components/dashboard/StatsGrid'
 import { currentUser, navItems } from '../data/dashboardData'
 import { apiRequest } from '../api'
@@ -91,9 +92,13 @@ export default function Dashboard({
 
       {showCreateProject && (
         <CreateProjectModal
+          isOpen={showCreateProject}
           workspaceId={activeWorkspace?.id}
           onClose={() => setShowCreateProject(false)}
-          onCreated={handleProjectCreated}
+          onCreateProject={async (payload) => {
+            const result = await createProject(workspaceId, payload)
+            handleProjectCreated(result.data)
+          }}
         />
       )}
     </div>
