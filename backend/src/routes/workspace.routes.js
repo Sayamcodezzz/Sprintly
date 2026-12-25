@@ -8,6 +8,9 @@ const router = Router();
 
 router.post("/", authenticate, workspaceController.createWorkspace);
 router.get("/", authenticate, workspaceController.getListOfAllWorkSpace);
+router.post("/invitations/accept", authenticate, workspaceController.acceptWorkspaceInvite);
+router.post("/:workspaceId/invitations", authenticate, workspaceController.createWorkspaceInvite);
+router.patch("/:workspaceId", authenticate, workspaceController.updateWorkspace);
 
 router.get("/:workspaceId/rooms", authenticate, roomController.listRooms);
 router.post("/:workspaceId/rooms", authenticate, roomController.createRoom);

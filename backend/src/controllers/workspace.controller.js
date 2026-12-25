@@ -301,6 +301,89 @@ const getWorkSpaceOverview = async (req, res) => {
     });
 };
 
+// Workspace owners can rename their workspace without changing its stable slug.
+const updateWorkspace = async (req, res) => {
+    const { workspaceId } = req.params;
+    const membership = await requireWorkspaceMember(req.user.id, workspaceId);
+    if (membership.role !== "OWNER") throw new AppError("Only workspace owners can change settings.", 403);
+    const name = req.body?.name;
+    if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 50) {
+        throw new AppError("Workspace name must be between 2 and 50 characters.", 400);
+    }
+    const workspace = await Prisma.workspace.update({
+        where: { id: workspaceId },
+        data: { name: name.trim() },
+        select: { id: true, name: true, slug: true },
+    });
+    return res.status(200).json({ success: true, data: workspace });
+};
+
+// Invitations are email-bound, single use and expiring. Only the hash is stored.
+const createWorkspaceInvite = async (req, res) => {
+    const { workspaceId } = req.params;
+    const membership = await requireWorkspaceMember(req.user.id, workspaceId);
+    if (membership.role !== "OWNER") throw new AppError("Only workspace owners can invite members.", 403);
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new AppError("Enter a valid invitation email address.", 400);
+    }
+    const existing = await Prisma.workspaceMember.findFirst({
+        where: { workspaceId, user: { email: { equals: email, mode: "insensitive" } } },
+        select: { id: true },
+    });
+    if (existing) throw new AppError("This user already belongs to the workspace.", 409);
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await Prisma.workspaceInvite.create({
+        data: { workspaceId, createdById: req.user.id, email, tokenHash, role: "MEMBER", expiresAt },
+    });
+    return res.status(201).json({ success: true, data: { token, expiresAt } });
+};
+
+const acceptWorkspaceInvite = async (req, res) => {
+    const token = req.body?.token;
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
+        throw new AppError("Invalid invitation link.", 400);
+    }
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const result = await Prisma.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+            where: { id: req.user.id },
+            select: { id: true, name: true, email: true, emailVerified: true },
+        });
+        if (!user?.emailVerified) throw new AppError("Verify your email before accepting an invitation.", 403);
+        const invite = await tx.workspaceInvite.findUnique({
+            where: { tokenHash },
+            select: { id: true, workspaceId: true, email: true, acceptedAt: true, revokedAt: true, expiresAt: true },
+        });
+        const now = new Date();
+        if (!invite || invite.acceptedAt || invite.revokedAt || invite.expiresAt <= now) {
+            throw new AppError("Invitation is invalid, expired or already used.", 400);
+        }
+        if (!invite.email || invite.email.toLowerCase() !== user.email.toLowerCase()) {
+            throw new AppError("Sign in with the email address the invitation was sent to.", 403);
+        }
+        // Conditional update protects against two concurrent acceptance requests.
+        const claimed = await tx.workspaceInvite.updateMany({
+            where: { id: invite.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+            data: { acceptedAt: now },
+        });
+        if (claimed.count !== 1) throw new AppError("Invitation is expired or already used.", 400);
+        const membership = await tx.workspaceMember.upsert({
+            where: { userId_workspaceId: { userId: user.id, workspaceId: invite.workspaceId } },
+            create: { userId: user.id, workspaceId: invite.workspaceId, role: "MEMBER" },
+            update: {},
+            select: { role: true, joinedAt: true, workspace: { select: { id: true, name: true, slug: true } } },
+        });
+        return {
+            id: membership.workspace.id, workspaceName: membership.workspace.name,
+            slug: membership.workspace.slug, userName: user.name, role: membership.role, joinedAt: membership.joinedAt,
+        };
+    });
+    return res.status(200).json({ success: true, data: result });
+};
+
 export default {
     createWorkspace,
     getListOfAllWorkSpace,
@@ -308,4 +391,7 @@ export default {
     getWorkspaceById,
     getWorkSpaceProjects,
     getWorkSpaceOverview,
+    updateWorkspace,
+    createWorkspaceInvite,
+    acceptWorkspaceInvite,
 };

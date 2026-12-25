@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import AuthLayout from './AuthLayout'
 import AuthInput from './AuthInput'
 import { apiRequest, setAccessToken } from '../../api'
+import { PENDING_INVITE_KEY } from '../../services/workspace.service'
 
 export default function SignInForm() {
   const [email, setEmail] = useState('')
@@ -34,7 +35,7 @@ export default function SignInForm() {
       if (data.data.user) {
         sessionStorage.setItem('sprintly-current-user', JSON.stringify(data.data.user))
       }
-      navigate('/workspace-selection')
+      navigate(sessionStorage.getItem(PENDING_INVITE_KEY) ? '/workspace-onboarding' : '/workspace-selection')
     } catch (err) {
       setError(err.message)
     } finally {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { WorkspaceContext } from './context/WorkspaceContext'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
 import Workspace from './pages/Workspace'
@@ -35,6 +36,12 @@ function AppRoutes() {
     }
   }
 
+  const switchWorkspace = (workspace) => {
+    setWorkspace(workspace)
+    // Clear project-specific query parameters when switching tenant.
+    navigate(pathname, { replace: true })
+  }
+
   const handleNavigate = (navId) => {
     if (navId === 'tasks') {
       navigate('/my-tasks')
@@ -50,6 +57,7 @@ function AppRoutes() {
   }
 
   return (
+    <WorkspaceContext.Provider value={{ activeWorkspace, switchWorkspace, setWorkspace }}>
     <Routes>
       <Route path="/" element={<Navigate to="/sign-in" replace />} />
       <Route path="/sign-in" element={<SignInForm />} />
@@ -104,7 +112,7 @@ function AppRoutes() {
         path="/team"
         element={
           activeWorkspace ? (
-            <Team
+            <Team key={activeWorkspace.id}
               activeWorkspace={activeWorkspace}
               onNavigate={handleNavigate}
             />
@@ -125,6 +133,7 @@ function AppRoutes() {
       />
       <Route path="*" element={<Navigate to="/sign-in" replace />} />
     </Routes>
+    </WorkspaceContext.Provider>
   )
 }
 

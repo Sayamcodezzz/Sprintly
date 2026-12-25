@@ -67,7 +67,7 @@ export default function WorkspaceSelectionPage({ onSelectWorkspace }) {
           </button>
         ))}
         <div className="selection-actions">
-          <button type="button" className="auth-button-secondary" onClick={() => navigate('/workspace-onboarding')}>Create Workspace</button>
+          <button type="button" className="auth-button-secondary" onClick={() => navigate('/workspace-onboarding')}>Create or join workspace</button>
           <button type="button" className="auth-text-button" onClick={logout}>Logout</button>
         </div>
       </div>

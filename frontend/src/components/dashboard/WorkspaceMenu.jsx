@@ -1,0 +1,229 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import Icon from '../icons/Icon'
+import { useWorkspace } from '../../context/WorkspaceContext'
+import { apiRequest } from '../../api'
+import { createWorkspaceInvite } from '../../services/workspace.service'
+
+const label = (workspace) => workspace?.workspaceName || workspace?.name || 'Workspace'
+const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'W'
+
+function WorkspaceIdentity({ workspace, selected = false }) {
+  return (
+    <>
+      <span className="workspace-menu__avatar">{initials(label(workspace))}</span>
+      <span className="workspace-menu__identity">
+        <strong>{label(workspace)}</strong>
+        <small>{workspace.role === 'OWNER' ? 'Owner' : workspace.role === 'MEMBER' ? 'Member' : 'Workspace'}</small>
+      </span>
+      {selected && <Icon name="check" size={15} />}
+    </>
+  )
+}
+
+function WorkspaceActionDialog({ mode, workspace, onClose, onRename }) {
+  const [name, setName] = useState(label(workspace))
+  const [email, setEmail] = useState('')
+  const [link, setLink] = useState('')
+  const [expires, setExpires] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const id = useId()
+  const owner = workspace.role === 'OWNER'
+  const invite = mode === 'invite'
+  useEffect(() => {
+    const listener = (event) => { if (event.key === 'Escape' && !loading) onClose() }
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [loading, onClose])
+
+  const submit = async (event) => {
+    event.preventDefault()
+    if (!owner || loading) return
+    setError('')
+    setLoading(true)
+    try {
+      if (invite) {
+        const response = await createWorkspaceInvite(workspace.id, email.trim())
+        const url = new URL('/workspace-onboarding', window.location.origin)
+        url.searchParams.set('invite', response.data.token)
+        setLink(url.toString())
+        setExpires(new Date(response.data.expiresAt).toLocaleDateString())
+      } else {
+        const response = await apiRequest(`/api/workspaces/${encodeURIComponent(workspace.id)}`, {
+          authenticated: true, method: 'PATCH', body: { name: name.trim() },
+        })
+        onRename(response.data)
+        onClose()
+      }
+    } catch (err) {
+      setError(err.message || 'Unable to complete this action.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      setError('Select and copy the invitation link manually.')
+    }
+  }
+
+  return createPortal(
+    <div className="proj-modal-backdrop workspace-action-backdrop" onClick={() => { if (!loading) onClose() }}>
+      <section className="proj-modal workspace-action-dialog" role="dialog" aria-modal="true" aria-labelledby={id} onClick={(event) => event.stopPropagation()}>
+        <header className="proj-modal__header">
+          <div><h2 className="proj-modal__title" id={id}>{invite ? 'Invite members' : 'Workspace settings'}</h2>
+            <p className="proj-modal__subtitle">{label(workspace)}</p></div>
+          <button type="button" className="icon-btn" disabled={loading} onClick={onClose} aria-label="Close dialog"><Icon name="x" size={16} /></button>
+        </header>
+        <form className="proj-modal__form" onSubmit={submit}>
+          {invite ? (
+            <>
+              <label className="proj-field"><span className="proj-field__label">Invitee email</span>
+                <input className="proj-field__input" type="email" autoFocus required maxLength={254} value={email} onChange={(event) => {
+                  setEmail(event.target.value); setLink(''); setCopied(false)
+                }} disabled={loading || !owner} placeholder="teammate@example.com" />
+              </label>
+              <p className="workspace-menu__help">Creates a single-use link for this verified email. It expires in 7 days. Share the generated link with your teammate.</p>
+              {link && <div className="proj-field">
+                <label className="proj-field__label" htmlFor={id + '-link'}>Invitation link</label>
+                <input className="proj-field__input" id={id + '-link'} readOnly value={link} onFocus={(event) => event.target.select()} />
+                <button type="button" className="btn proj-btn-secondary" onClick={copy}><Icon name={copied ? 'check' : 'copy'} size={15} />{copied ? 'Copied' : 'Copy invitation link'}</button>
+                <small className="workspace-menu__help">Expires {expires}</small>
+              </div>}
+            </>
+          ) : (
+            <>
+              <label className="proj-field"><span className="proj-field__label">Workspace name</span>
+                <input className="proj-field__input" value={name} minLength={2} maxLength={50} required onChange={(event) => setName(event.target.value)} disabled={!owner || loading} />
+              </label>
+              <p className="workspace-menu__help">Your role: {owner ? 'Workspace owner' : 'Workspace member'}</p>
+            </>
+          )}
+          {!owner && <p className="workspace-menu__help">Only workspace owners can {invite ? 'invite members' : 'edit workspace settings'}.</p>}
+          {error && <p className="proj-modal__error" role="alert">{error}</p>}
+          <div className="proj-modal__actions">
+            <button type="button" className="btn proj-btn-secondary" onClick={onClose} disabled={loading}>{link ? 'Done' : 'Close'}</button>
+            {owner && (!invite || !link) && <button type="submit" className="btn proj-btn-primary" disabled={loading || (invite ? !email.trim() : name.trim().length < 2)}>{loading ? 'Working…' : invite ? 'Generate invite link' : 'Save changes'}</button>}
+          </div>
+        </form>
+      </section>
+    </div>, document.body,
+  )
+}
+
+export default function WorkspaceMenu({ onNavigateAway }) {
+  const context = useWorkspace()
+  const workspace = context?.activeWorkspace
+  const [open, setOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(false)
+  const [workspaces, setWorkspaces] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [dialog, setDialog] = useState(null)
+  const [position, setPosition] = useState(null)
+  const trigger = useRef(null)
+  const panel = useRef(null)
+  const panelId = useId()
+  const current = workspaces.find((item) => item.id === workspace?.id) || workspace
+  const owner = current?.role === 'OWNER'
+  const close = () => { setOpen(false); setListOpen(false) }
+
+  const refresh = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const response = await apiRequest('/api/workspaces', { authenticated: true })
+      setWorkspaces(response.data || [])
+    } catch (err) {
+      setError(err.message || 'Unable to load workspaces.')
+    } finally { setLoading(false) }
+  }
+
+  const openMenu = () => {
+    if (open) { close(); return }
+    const rect = trigger.current.getBoundingClientRect()
+    setPosition({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 288)),
+      bottom: window.innerHeight - rect.top + 8,
+      width: Math.min(280, window.innerWidth - 16),
+      maxHeight: Math.max(120, rect.top - 16),
+    })
+    setOpen(true)
+    void refresh()
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (event) => {
+      if (!trigger.current?.contains(event.target) && !panel.current?.contains(event.target)) close()
+    }
+    const key = (event) => {
+      if (event.key === 'Escape') {
+        close()
+        trigger.current?.focus()
+      }
+    }
+    const resize = () => close()
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', key)
+    window.addEventListener('resize', resize)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', key)
+      window.removeEventListener('resize', resize)
+    }
+  }, [open])
+
+  if (!workspace) return null
+
+  const choose = (item) => {
+    close()
+    context.switchWorkspace(item)
+    onNavigateAway?.()
+  }
+  const showDialog = (mode) => { close(); setDialog(mode) }
+  const rename = (updated) => {
+    const next = { ...current, ...updated, workspaceName: updated.name }
+    context.setWorkspace(next)
+    setWorkspaces((items) => items.map((item) => item.id === next.id ? next : item))
+  }
+
+  return (
+    <div className="workspace-menu">
+      <button type="button" ref={trigger} className="workspace-menu__trigger" aria-expanded={open}
+        aria-controls={panelId} onClick={openMenu} aria-label={`Workspace menu for ${label(current)}`}>
+        <WorkspaceIdentity workspace={current} />
+        <Icon name="chevron-down" size={15} />
+      </button>
+      {open && position && createPortal(
+        <div ref={panel} id={panelId} className="workspace-menu__popover" style={position} aria-label="Workspace menu">
+          <button type="button" className="workspace-menu__current" onClick={() => setListOpen((value) => !value)} aria-expanded={listOpen}>
+            <WorkspaceIdentity workspace={current} />
+            <Icon name={listOpen ? 'chevron-down' : 'chevron-right'} size={15} />
+          </button>
+          {listOpen && <div className="workspace-menu__list">
+            <span className="workspace-menu__list-label">Switch workspace</span>
+            {loading ? <p role="status">Loading workspaces…</p> : error ? <div role="alert"><p>{error}</p><button type="button" onClick={refresh} className="workspace-menu__retry">Retry</button></div>
+              : workspaces.map((item) => (
+                <button type="button" className={`workspace-menu__choice ${item.id === workspace.id ? 'is-selected' : ''}`} key={item.id} onClick={() => choose(item)}>
+                  <WorkspaceIdentity workspace={item} selected={item.id === workspace.id} />
+                </button>
+              ))}
+            {!loading && !error && !workspaces.length && <p>No workspaces found.</p>}
+          </div>}
+          <div className="workspace-menu__actions">
+            <button type="button" onClick={() => showDialog('settings')}><Icon name="settings" size={17} /><span>Workspace settings</span></button>
+            <button type="button" onClick={() => showDialog('invite')} disabled={!owner} title={!owner ? 'Only workspace owners can invite members' : undefined}><Icon name="users" size={17} /><span>Invite members</span></button>
+          </div>
+        </div>, document.body,
+      )}
+      {dialog && <WorkspaceActionDialog mode={dialog} workspace={current} onClose={() => setDialog(null)} onRename={rename} />}
+    </div>
+  )
+}

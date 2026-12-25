@@ -1,16 +1,27 @@
 import { useState } from 'react'
+import { acceptWorkspaceInvite } from '../../services/workspace.service'
 
 export default function JoinWorkspaceCard({ onJoin }) {
   const [inviteLink, setInviteLink] = useState('')
   const [error, setError] = useState('')
 
-  const handleJoin = () => {
+  const [loading, setLoading] = useState(false)
+  const handleJoin = async () => {
     if (!inviteLink.trim()) {
       setError('Enter an invitation link.')
       return
     }
 
-    setError('Workspace invitations are not supported by the backend yet.')
+    setLoading(true)
+    setError('')
+    try {
+      const response = await acceptWorkspaceInvite(inviteLink)
+      onJoin?.(response.data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -34,10 +45,10 @@ export default function JoinWorkspaceCard({ onJoin }) {
       <button
         type="button"
         className="button-primary join-btn"
-        disabled={!inviteLink.trim()}
+        disabled={!inviteLink.trim() || loading}
         onClick={handleJoin}
       >
-        Join Workspace
+        {loading ? 'Joining...' : 'Join Workspace'}
       </button>
       {error && <p className="error-message" role="alert">{error}</p>}
     </div>

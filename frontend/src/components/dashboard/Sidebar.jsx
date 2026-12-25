@@ -1,4 +1,5 @@
 import Icon from '../icons/Icon'
+import WorkspaceMenu from './WorkspaceMenu'
 
 /**
  * Fixed navigation rail. On mobile it becomes an off-canvas drawer
@@ -10,10 +11,8 @@ export default function Sidebar({
   onNavigate,
   open = false,
   onClose,
-  workspace = null,
   user = null,
   badgeCounts = {},
-  onSwitchWorkspace,
   onLogout,
   promoTitle = 'Build. Track. Grow.',
   promoText = 'Your productivity companion',
@@ -24,7 +23,6 @@ export default function Sidebar({
     onClose?.()
   }
 
-  const workspaceLabel = workspace?.workspaceName || workspace?.name || ''
   const userName = user?.name || ''
   const userEmail = user?.email || ''
   const userInitial = userName ? userName.charAt(0).toUpperCase() : 'U'
@@ -50,28 +48,6 @@ export default function Sidebar({
           <Icon name="x" size={18} />
         </button>
       </div>
-
-      {workspaceLabel && (
-        <button
-          type="button"
-          className="sidebar-workspace"
-          onClick={onSwitchWorkspace}
-          title="Switch workspace"
-        >
-          <span className="sidebar-workspace__icon">
-            {workspaceLabel.charAt(0).toUpperCase()}
-          </span>
-          <span className="sidebar-workspace__info">
-            <span className="sidebar-workspace__name">{workspaceLabel}</span>
-            <span className="sidebar-workspace__sub">Workspace</span>
-          </span>
-          <Icon
-            name="chevron-down"
-            size={14}
-            className="sidebar-workspace__chevron"
-          />
-        </button>
-      )}
 
       <nav className="sidebar__nav">
         <ul className="sidebar__list">
@@ -114,6 +90,8 @@ export default function Sidebar({
           {promoButtonLabel}
         </button>
       </div>
+
+      <WorkspaceMenu onNavigateAway={onClose} />
 
       {userName && (
         <div className="sidebar-user">

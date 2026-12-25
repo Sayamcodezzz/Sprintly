@@ -1,15 +1,30 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthLayout from './AuthLayout'
 import AuthInput from './AuthInput'
 import { apiRequest } from '../../api'
+import { acceptWorkspaceInvite, parseInviteToken, PENDING_INVITE_KEY } from '../../services/workspace.service'
 
 export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
-  const [inviteLink, setInviteLink] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [inviteLink, setInviteLink] = useState(() => searchParams.get('invite') || sessionStorage.getItem(PENDING_INVITE_KEY) || '')
   const [workspaceName, setWorkspaceName] = useState('')
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
   const navigate = useNavigate()
+
+  useEffect(() => {
+    const token = searchParams.get('invite')
+    if (!token) return
+    try {
+      const valid = parseInviteToken(token)
+      sessionStorage.setItem(PENDING_INVITE_KEY, valid)
+      setInviteLink(valid)
+    } catch (err) {
+      setError(err.message)
+    }
+    setSearchParams({}, { replace: true })
+  }, [searchParams, setSearchParams])
 
   const createWorkspace = async () => {
     setError('')
@@ -24,7 +39,7 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
         authenticated: true,
         body: { name: workspaceName.trim() },
       })
-      onWorkspaceCreated?.(data.data.workspace)
+      onWorkspaceCreated?.({ ...data.data.workspace, workspaceName: data.data.workspace.name, role: data.data.owner.role })
       navigate('/workspace')
     } catch (err) {
       setError(err.message)
@@ -33,10 +48,21 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
     }
   }
 
-  const joinWorkspace = () => {
-    setError(!inviteLink.trim()
-      ? 'Enter an invitation link.'
-      : 'Workspace invitation joining is not available yet because no join-invitation API exists.')
+  const joinWorkspace = async () => {
+    setError('')
+    setLoading('join')
+    try {
+      const token = parseInviteToken(inviteLink)
+      sessionStorage.setItem(PENDING_INVITE_KEY, token)
+      const response = await acceptWorkspaceInvite(token)
+      sessionStorage.removeItem(PENDING_INVITE_KEY)
+      onWorkspaceCreated?.(response.data)
+      navigate('/workspace')
+    } catch (err) {
+      setError(err.message || 'Unable to join workspace.')
+    } finally {
+      setLoading('')
+    }
   }
 
   return (
@@ -48,14 +74,15 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
         <section className="workspace-option-card">
           <h2>Join a Workspace</h2>
           <p>Have an invitation link? Enter it below to join your team.</p>
-          <AuthInput placeholder="Enter invitation link" value={inviteLink} onChange={(event) => setInviteLink(event.target.value)} disabled={loading === 'join'} />
-          <button type="button" className="auth-button-full" onClick={joinWorkspace} disabled={!inviteLink.trim() || !!loading}>Join Workspace</button>
+          <AuthInput placeholder="Enter invitation link" value={inviteLink} onChange={(event) => setInviteLink(event.target.value)} disabled={!!loading} />
+          <button type="button" className="auth-button-full" onClick={joinWorkspace} disabled={!inviteLink.trim() || !!loading}>{loading === 'join' ? 'Joining...' : 'Join Workspace'}</button>
+          <p>Not signed in? <Link className="auth-link" to="/sign-in" onClick={() => { try { sessionStorage.setItem(PENDING_INVITE_KEY, parseInviteToken(inviteLink)) } catch { /* keep invalid input out of storage */ } }}>Sign in</Link></p>
         </section>
         <section className="workspace-option-card">
           <h2>Create a Workspace</h2>
           <p>Start a new collaborative space for your team.</p>
-          <AuthInput placeholder="Workspace name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} disabled={loading === 'create'} />
-          <button type="button" className="auth-button-full" onClick={createWorkspace} disabled={loading === 'create'}>
+          <AuthInput placeholder="Workspace name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} disabled={!!loading} />
+          <button type="button" className="auth-button-full" onClick={createWorkspace} disabled={!!loading}>
             {loading === 'create' ? 'Creating...' : 'Create Workspace'}
           </button>
         </section>
