@@ -124,24 +124,6 @@ export default function ProjectDetailsModal({
               <dt>Due Date</dt>
               <dd>{formatDate(project.dueDate)}</dd>
             </div>
-            <div className="proj-detail-item">
-              <dt>GitHub</dt>
-              <dd>
-                {project.githubRepoUrl ? (
-                  <a
-                    href={project.githubRepoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="proj-repo-link"
-                  >
-                    Repository
-                    <Icon name="external-link" size={12} />
-                  </a>
-                ) : (
-                  'Not linked'
-                )}
-              </dd>
-            </div>
           </dl>
 
           {projectMembers.length > 0 && (
@@ -197,7 +179,7 @@ export default function ProjectDetailsModal({
               className="btn proj-btn-secondary"
               onClick={onOpenDashboard}
             >
-              GitHub View
+              Dashboard
             </button>
             <button
               type="button"

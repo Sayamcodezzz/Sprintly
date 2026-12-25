@@ -1,23 +1,22 @@
 import Icon from '../icons/Icon'
 
 /**
- * Rich link previews attached to a message: GitHub pull requests and
- * deployment links.
+ * Rich link previews attached to a message.
  */
 export default function MessageAttachment({ attachment }) {
   if (!attachment) return null
 
-  const isGithub = attachment.type === 'github'
+  const isDeployment = attachment.type === 'deployment'
 
   return (
-    <div className={`attachment ${isGithub ? '' : 'attachment--deployment'}`}>
+    <div className={`attachment ${isDeployment ? 'attachment--deployment' : ''}`}>
       <div className="attachment__body">
         <span
           className={`attachment__icon ${
-            isGithub ? 'attachment__icon--github' : 'attachment__icon--deploy'
+            isDeployment ? 'attachment__icon--deploy' : ''
           }`}
         >
-          <Icon name={isGithub ? 'github' : 'triangle'} size={isGithub ? 20 : 16} />
+          <Icon name={isDeployment ? 'triangle' : 'external-link'} size={16} />
         </span>
 
         <div className="attachment__content">

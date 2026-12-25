@@ -3,12 +3,6 @@ import Icon from '../../icons/Icon'
 
 const APP_CATALOG = [
   {
-    id: 'github',
-    name: 'GitHub',
-    description: 'Pull requests, commits and reviews',
-    icon: 'github',
-  },
-  {
     id: 'linear',
     name: 'Linear',
     description: 'Issue updates and project sync',

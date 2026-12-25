@@ -147,7 +147,7 @@ export default function CreateTaskModal({
             <input
               type="text"
               className="tasks-field__input"
-              placeholder="e.g. Implement GitHub integration for projects"
+              placeholder="e.g. Implement project activity notifications"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               maxLength={150}

@@ -222,14 +222,7 @@ export const channelDetailsSeed = {
     createdBy: 'Sayam Khajuria',
     createdAt: 'Mar 12, 2025',
     starred: true,
-    agents: [
-      {
-        id: 'github',
-        name: 'GitHub',
-        description: 'Pull request and commit updates',
-        icon: 'github',
-      },
-    ],
+    agents: [],
     automations: [
       {
         id: 'auto-standup',
@@ -304,15 +297,7 @@ export const messagesSeed = {
       id: 'msg-1',
       author: sayam,
       time: '10:24 AM',
-      content:
-        'Hey team! The GitHub integration for projects is ready for testing. Please check the PR #342 and share your feedback.',
-      attachment: {
-        type: 'github',
-        title: 'Pull Request #342',
-        subtitle: 'feat: add GitHub repository sync',
-        source: 'github.com',
-        href: 'https://github.com',
-      },
+      content: 'Hey team! The project updates are ready for testing. Please share your feedback.',
       reactions: [{ emoji: '👍', count: 3, active: false }],
     },
     {

@@ -6,8 +6,6 @@ export default function ProjectHeader({
   canCreateProject,
   onCreateProject,
 }) {
-  const repoUrl = project?.githubRepoUrl || ''
-  const repoLabel = repoUrl.replace(/^https:\/\//, '').replace(/\/$/, '')
   const updated = project?.updatedAt || project?.createdAt
   const updatedLabel = updated
     ? `Created ${new Date(updated).toLocaleDateString()}`
@@ -17,7 +15,7 @@ export default function ProjectHeader({
     <section className="project-header" aria-labelledby="project-title">
       <div className="project-header__main">
         <span className="project-logo" aria-hidden="true">
-          <Icon name="github" size={38} />
+          <Icon name="folder" size={38} />
         </span>
 
         <div className="project-header__info">
@@ -40,13 +38,6 @@ export default function ProjectHeader({
           </p>
 
           <div className="project-meta">
-            {repoUrl && (
-              <a className="meta-item meta-link" href={repoUrl} target="_blank" rel="noreferrer">
-                <Icon name="github" size={14} />
-                <span>{repoLabel}</span>
-                <Icon name="external-link" size={12} />
-              </a>
-            )}
             {project?.visibility && <span className="meta-item">{project.visibility}</span>}
             {updatedLabel && (
               <span className="meta-item">

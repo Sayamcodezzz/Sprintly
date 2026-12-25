@@ -1,22 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Sidebar from '../components/dashboard/Sidebar'
 import DashboardHeader from '../components/dashboard/DashboardHeader'
 import ProjectHeader from '../components/dashboard/ProjectHeader'
 import CreateProjectModal from '../components/dashboard/CreateProjectModal'
 import StatsGrid from '../components/dashboard/StatsGrid'
-import ContributionActivity from '../components/dashboard/ContributionActivity'
-import TopContributors from '../components/dashboard/TopContributors'
-import RecentCommits from '../components/dashboard/RecentCommits'
-import LatestPullRequests from '../components/dashboard/LatestPullRequests'
-import {
-  currentUser,
-  navItems,
-  stats,
-  contributors,
-  recentCommits,
-  pullRequests,
-  heatmapWeeks,
-} from '../data/dashboardData'
+import { currentUser, navItems } from '../data/dashboardData'
+import { apiRequest } from '../api'
 
 export default function Dashboard({
   activeNav = 'projects',
@@ -27,6 +16,28 @@ export default function Dashboard({
   const [showCreateProject, setShowCreateProject] = useState(false)
   const [createdProject, setCreatedProject] = useState(null)
   const [projectNotice, setProjectNotice] = useState('')
+  const [overview, setOverview] = useState(null)
+  const [overviewError, setOverviewError] = useState('')
+  const workspaceId = activeWorkspace?.id
+
+  useEffect(() => {
+    let active = true
+    setOverview(null)
+    setOverviewError('')
+    if (workspaceId) {
+      apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/overview`, { authenticated: true })
+        .then((response) => { if (active) setOverview(response.data) })
+        .catch((error) => { if (active) setOverviewError(error.message) })
+    }
+    return () => { active = false }
+  }, [workspaceId, createdProject?.id])
+
+  const stats = overview ? [
+    { id: 'projects', label: 'Total Projects', value: overview.totalProjects, icon: 'folder', accent: 'purple' },
+    { id: 'active', label: 'Active Projects', value: overview.activeProjects, icon: 'layout', accent: 'violet' },
+    { id: 'completed', label: 'Completed Projects', value: overview.completedProjects, icon: 'check-circle', accent: 'green' },
+    { id: 'members', label: 'Workspace Members', value: overview.totalMembers, icon: 'users', accent: 'blue' },
+  ] : []
 
   const handleProjectCreated = (newProject) => {
     setCreatedProject(newProject)
@@ -72,17 +83,9 @@ export default function Dashboard({
               setShowCreateProject(true)
             }}
           />
-          <StatsGrid stats={stats} />
-
-          <div className="dashboard-grid">
-            <ContributionActivity weeks={heatmapWeeks} />
-            <TopContributors contributors={contributors} />
-          </div>
-
-          <div className="dashboard-grid dashboard-grid--two">
-            <RecentCommits commits={recentCommits} />
-            <LatestPullRequests pullRequests={pullRequests} />
-          </div>
+          {overviewError && <p role="alert">{overviewError}</p>}
+          {workspaceId && !overview && !overviewError && <p role="status">Loading workspace overview…</p>}
+          {overview && <StatsGrid stats={stats} />}
         </main>
       </div>
 

@@ -32,7 +32,7 @@ const createProject = async (req, res) => {
         visibility,
         startDate,
         dueDate,
-        githubRepoUrl,
+
         memberIds,
     } = validationResult.data;
 
@@ -111,7 +111,6 @@ const createProject = async (req, res) => {
                 visibility: projectVisibility,
                 status: "ACTIVE",
 
-                githubRepoUrl: githubRepoUrl || null,
 
                 startDate: startDate || null,
                 dueDate: dueDate || null,

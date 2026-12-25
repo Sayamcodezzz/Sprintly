@@ -11,7 +11,6 @@ export default function CreateProjectModal({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState('PUBLIC')
-  const [githubRepoUrl, setGithubRepoUrl] = useState('')
   const [startDate, setStartDate] = useState('')
   const [dueDate, setDueDate] = useState('')
   const [selectedMemberIds, setSelectedMemberIds] = useState([])
@@ -23,7 +22,6 @@ export default function CreateProjectModal({
     setName('')
     setDescription('')
     setVisibility('PUBLIC')
-    setGithubRepoUrl('')
     setStartDate('')
     setDueDate('')
     setSelectedMemberIds([])
@@ -67,24 +65,6 @@ export default function CreateProjectModal({
       return
     }
 
-    const trimmedRepo = githubRepoUrl.trim()
-    if (trimmedRepo) {
-      try {
-        const parsed = new URL(trimmedRepo)
-        const validGithub =
-          parsed.protocol === 'https:' &&
-          parsed.hostname === 'github.com' &&
-          /^\/[^/]+\/[^/]+\/?$/.test(parsed.pathname)
-        if (!validGithub) {
-          setError('Enter a valid GitHub repository URL (https://github.com/owner/repo).')
-          return
-        }
-      } catch {
-        setError('Enter a valid GitHub repository URL (https://github.com/owner/repo).')
-        return
-      }
-    }
-
     if (startDate && dueDate && dueDate < startDate) {
       setError('Due date cannot be earlier than start date.')
       return
@@ -94,7 +74,6 @@ export default function CreateProjectModal({
       name: trimmedName,
       description: description.trim() || null,
       visibility,
-      githubRepoUrl: trimmedRepo || null,
       startDate: startDate || null,
       dueDate: dueDate || null,
       memberIds: selectedMemberIds,
@@ -181,17 +160,6 @@ export default function CreateProjectModal({
               </select>
             </label>
 
-            <label className="proj-field">
-              <span className="proj-field__label">GitHub Repository URL</span>
-              <input
-                type="url"
-                className="proj-field__input"
-                placeholder="https://github.com/owner/repo"
-                value={githubRepoUrl}
-                onChange={(event) => setGithubRepoUrl(event.target.value)}
-                disabled={submitting}
-              />
-            </label>
           </div>
 
           <div className="proj-field-row">

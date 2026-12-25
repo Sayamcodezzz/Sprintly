@@ -6,7 +6,6 @@ const initialForm = {
   name: '',
   description: '',
   visibility: 'PUBLIC',
-  githubRepoUrl: '',
   startDate: '',
   dueDate: '',
 }
@@ -27,7 +26,6 @@ export default function CreateProjectModal({ workspaceId, onClose, onCreated }) 
 
     const name = form.name.trim()
     const description = form.description.trim()
-    const githubRepoUrl = form.githubRepoUrl.trim()
 
     if (name.length < 2 || name.length > 100) {
       setError('Project name must be between 2 and 100 characters.')
@@ -39,27 +37,10 @@ export default function CreateProjectModal({ workspaceId, onClose, onCreated }) 
       return
     }
 
-    if (githubRepoUrl) {
-      try {
-        const url = new URL(githubRepoUrl)
-        if (
-          url.protocol !== 'https:' ||
-          url.hostname !== 'github.com' ||
-          !/^\/[^/]+\/[^/]+\/?$/.test(url.pathname)
-        ) {
-          throw new Error()
-        }
-      } catch {
-        setError('Enter a valid GitHub repository URL.')
-        return
-      }
-    }
-
     const payload = {
       name,
       description: description || null,
       visibility: form.visibility,
-      githubRepoUrl: githubRepoUrl || null,
       startDate: form.startDate || null,
       dueDate: form.dueDate || null,
       memberIds: [],
@@ -137,17 +118,6 @@ export default function CreateProjectModal({ workspaceId, onClose, onCreated }) 
                 <option value="PUBLIC">Public</option>
                 <option value="PRIVATE">Private</option>
               </select>
-            </label>
-            <label className="project-form__field">
-              <span>GitHub repository URL</span>
-              <input
-                type="url"
-                name="githubRepoUrl"
-                value={form.githubRepoUrl}
-                onChange={updateField}
-                placeholder="https://github.com/owner/repo"
-                disabled={loading}
-              />
             </label>
           </div>
 
