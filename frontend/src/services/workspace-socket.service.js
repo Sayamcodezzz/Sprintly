@@ -23,10 +23,7 @@ export const createWorkspaceSocket = ({ token, onEvent, onStatus }) => {
 
     socket.addEventListener('open', () => {
       reconnectDelay = 1000
-      socket.send(JSON.stringify({
-        event: 'AUTH',
-        data: { accessToken: token },
-      }))
+      socket.send(JSON.stringify({ event: 'AUTH', data: { accessToken: token } }))
     })
 
     socket.addEventListener('message', (messageEvent) => {
@@ -41,8 +38,6 @@ export const createWorkspaceSocket = ({ token, onEvent, onStatus }) => {
         authenticated = true
         onStatus?.('connected')
         if (activeRoom) emit('JOIN_ROOM', activeRoom)
-      } else if (payload.event === 'JOIN_ROOM_SUCCESS') {
-        onStatus?.('connected')
       } else if (payload.event === 'ERROR') {
         onEvent?.(payload)
       }
@@ -58,9 +53,7 @@ export const createWorkspaceSocket = ({ token, onEvent, onStatus }) => {
       reconnectDelay = Math.min(reconnectDelay * 2, 15000)
     })
 
-    socket.addEventListener('error', () => {
-      onStatus?.('disconnected')
-    })
+    socket.addEventListener('error', () => onStatus?.('disconnected'))
   }
 
   connect()
