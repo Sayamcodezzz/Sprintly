@@ -1,11 +1,11 @@
-import { App } from "octokit";
+
 import Prisma from "../config/db.js";
 import AppError from "../utils/AppError.js";
 
 const getRoomMessages = async (req, res) => {
     const { workspaceId, roomId } = req.params;
 
-    const limit = Number(req.query.Limit ?? 30);
+  const limit = Number(req.query.limit ?? 30);
     const cursor = req.query.cursor;
 
     //   validate pagination limit
