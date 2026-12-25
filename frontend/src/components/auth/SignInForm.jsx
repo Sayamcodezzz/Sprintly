@@ -5,7 +5,7 @@ import AuthInput from './AuthInput'
 import { apiRequest, setAccessToken } from '../../api'
 import { PENDING_INVITE_KEY } from '../../services/workspace.service'
 
-export default function SignInForm() {
+export default function SignInForm({ onWorkspaceSelected }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -31,11 +31,23 @@ export default function SignInForm() {
         method: 'POST',
         body: { email: email.trim(), password },
       })
+      onWorkspaceSelected(null)
       setAccessToken(data.data.accessToken)
       if (data.data.user) {
         sessionStorage.setItem('sprintly-current-user', JSON.stringify(data.data.user))
+      } else {
+        sessionStorage.removeItem('sprintly-current-user')
       }
-      navigate(sessionStorage.getItem(PENDING_INVITE_KEY) ? '/workspace-onboarding' : '/workspace-selection')
+      const response = await apiRequest('/api/workspaces', { authenticated: true })
+      const workspaces = response.data
+      if (!Array.isArray(workspaces)) throw new Error('Unable to load workspace memberships.')
+      if (sessionStorage.getItem(PENDING_INVITE_KEY) || workspaces.length === 0) {
+        // Invitations and incomplete registration are the only onboarding cases.
+        navigate('/workspace-onboarding', { replace: true })
+      } else {
+        onWorkspaceSelected(workspaces[0])
+        navigate('/workspace', { replace: true })
+      }
     } catch (err) {
       setError(err.message)
     } finally {

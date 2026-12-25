@@ -1,32 +1,69 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import AuthLayout from './AuthLayout'
 import AuthInput from './AuthInput'
-import { apiRequest } from '../../api'
+import { apiRequest, getAccessToken } from '../../api'
 import { acceptWorkspaceInvite, parseInviteToken, PENDING_INVITE_KEY } from '../../services/workspace.service'
 
-export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
+export default function WorkspaceOnboardingPage({ onWorkspaceCreated, onLogout }) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const [inviteLink, setInviteLink] = useState(() => searchParams.get('invite') || sessionStorage.getItem(PENDING_INVITE_KEY) || '')
+  const [entryInvite] = useState(() => searchParams.get('invite') || sessionStorage.getItem(PENDING_INVITE_KEY) || '')
+  const [inviteLink, setInviteLink] = useState(entryInvite)
   const [workspaceName, setWorkspaceName] = useState('')
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
+  const [membershipState, setMembershipState] = useState({ status: 'loading', workspaces: [] })
+  const [retry, setRetry] = useState(0)
   const navigate = useNavigate()
 
   useEffect(() => {
-    const token = searchParams.get('invite')
-    if (!token) return
+    if (!searchParams.has('invite')) return
     try {
-      const valid = parseInviteToken(token)
-      sessionStorage.setItem(PENDING_INVITE_KEY, valid)
-      setInviteLink(valid)
+      sessionStorage.setItem(PENDING_INVITE_KEY, parseInviteToken(searchParams.get('invite')))
     } catch (err) {
       setError(err.message)
     }
     setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
 
+  useEffect(() => {
+    let cancelled = false
+    const loadMemberships = async () => {
+      setMembershipState({ status: 'loading', workspaces: [] })
+      try {
+        const data = await apiRequest('/api/workspaces', { authenticated: true })
+        if (cancelled) return
+        if (!Array.isArray(data.data)) throw new Error('Unable to load workspace memberships.')
+        const workspaces = data.data
+        if (workspaces.length && !entryInvite) {
+          onWorkspaceCreated(workspaces[0])
+          navigate('/workspace', { replace: true })
+          return
+        }
+        setMembershipState({ status: 'ready', workspaces })
+      } catch (err) {
+        if (cancelled) return
+        if (!getAccessToken()) {
+          navigate('/sign-in', { replace: true })
+          return
+        }
+        setMembershipState({ status: 'error', workspaces: [] })
+        setError(err.message || 'Unable to load workspace memberships.')
+      }
+    }
+    void loadMemberships()
+    return () => { cancelled = true }
+  }, [entryInvite, retry, navigate, onWorkspaceCreated])
+
+  const canCreate = membershipState.status === 'ready' && membershipState.workspaces.length === 0
+  const leaveInvitation = () => {
+    sessionStorage.removeItem(PENDING_INVITE_KEY)
+    onWorkspaceCreated(membershipState.workspaces[0])
+    navigate('/workspace', { replace: true })
+  }
+
   const createWorkspace = async () => {
+    if (!canCreate || loading) return
     setError('')
     if (workspaceName.trim().length < 2) {
       setError('Workspace name must be at least 2 characters.')
@@ -39,8 +76,9 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
         authenticated: true,
         body: { name: workspaceName.trim() },
       })
-      onWorkspaceCreated?.({ ...data.data.workspace, workspaceName: data.data.workspace.name, role: data.data.owner.role })
-      navigate('/workspace')
+      sessionStorage.removeItem(PENDING_INVITE_KEY)
+      onWorkspaceCreated({ ...data.data.workspace, workspaceName: data.data.workspace.name, role: data.data.owner.role })
+      navigate('/workspace', { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -49,6 +87,7 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
   }
 
   const joinWorkspace = async () => {
+    if (membershipState.status !== 'ready' || loading) return
     setError('')
     setLoading('join')
     try {
@@ -56,8 +95,8 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
       sessionStorage.setItem(PENDING_INVITE_KEY, token)
       const response = await acceptWorkspaceInvite(token)
       sessionStorage.removeItem(PENDING_INVITE_KEY)
-      onWorkspaceCreated?.(response.data)
-      navigate('/workspace')
+      onWorkspaceCreated(response.data)
+      navigate('/workspace', { replace: true })
     } catch (err) {
       setError(err.message || 'Unable to join workspace.')
     } finally {
@@ -65,29 +104,49 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated }) {
     }
   }
 
+  const logout = async () => {
+    if (loading) return
+    setLoading('logout')
+    setError('')
+    try {
+      await onLogout()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading('')
+    }
+  }
+
   return (
     <AuthLayout
-      title="Welcome to Sprintly!"
-      subtitle="You're almost ready. Join an existing workspace or create a new one to start collaborating."
+      title={membershipState.status !== 'ready' ? 'Sprintly' : canCreate ? 'Welcome to Sprintly!' : 'Join a Workspace'}
+      subtitle={canCreate ? "You're almost ready. Join an existing workspace or create a new one to start collaborating." : undefined}
     >
-      <div className="onboarding-options">
-        <section className="workspace-option-card">
-          <h2>Join a Workspace</h2>
-          <p>Have an invitation link? Enter it below to join your team.</p>
-          <AuthInput placeholder="Enter invitation link" value={inviteLink} onChange={(event) => setInviteLink(event.target.value)} disabled={!!loading} />
-          <button type="button" className="auth-button-full" onClick={joinWorkspace} disabled={!inviteLink.trim() || !!loading}>{loading === 'join' ? 'Joining...' : 'Join Workspace'}</button>
-          <p>Not signed in? <Link className="auth-link" to="/sign-in" onClick={() => { try { sessionStorage.setItem(PENDING_INVITE_KEY, parseInviteToken(inviteLink)) } catch { /* keep invalid input out of storage */ } }}>Sign in</Link></p>
-        </section>
-        <section className="workspace-option-card">
-          <h2>Create a Workspace</h2>
-          <p>Start a new collaborative space for your team.</p>
-          <AuthInput placeholder="Workspace name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} disabled={!!loading} />
-          <button type="button" className="auth-button-full" onClick={createWorkspace} disabled={!!loading}>
-            {loading === 'create' ? 'Creating...' : 'Create Workspace'}
-          </button>
-        </section>
-      </div>
+      {membershipState.status === 'loading' && <p className="workspace-status" role="status">Loading workspace…</p>}
+      {membershipState.status === 'error' && <button type="button" className="auth-button-secondary" onClick={() => { setError(''); setRetry((value) => value + 1) }}>Retry</button>}
+      {membershipState.status === 'ready' && (
+        <div className="onboarding-options">
+          <section className="workspace-option-card">
+            <h2>Join a Workspace</h2>
+            <p>Have an invitation link? Enter it below to join your team.</p>
+            <AuthInput placeholder="Enter invitation link" value={inviteLink} onChange={(event) => setInviteLink(event.target.value)} disabled={!!loading} />
+            <button type="button" className="auth-button-full" onClick={joinWorkspace} disabled={!inviteLink.trim() || !!loading}>{loading === 'join' ? 'Joining...' : 'Join Workspace'}</button>
+          </section>
+          {canCreate && <section className="workspace-option-card">
+            <h2>Create a Workspace</h2>
+            <p>Start a new collaborative space for your team.</p>
+            <AuthInput placeholder="Workspace name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} disabled={!!loading} />
+            <button type="button" className="auth-button-full" onClick={createWorkspace} disabled={!!loading}>
+              {loading === 'create' ? 'Creating...' : 'Create Workspace'}
+            </button>
+          </section>}
+        </div>
+      )}
       {error && <p className="auth-error auth-form-error" role="alert">{error}</p>}
+      <div className="auth-footer-links">
+        {membershipState.workspaces.length > 0 && <button type="button" className="auth-text-button" onClick={leaveInvitation} disabled={!!loading}>Back to workspace</button>}
+        <button type="button" className="auth-text-button" onClick={logout} disabled={!!loading || membershipState.status === 'loading'}>{loading === 'logout' ? 'Logging out…' : 'Log out'}</button>
+      </div>
     </AuthLayout>
   )
 }

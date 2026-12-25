@@ -4,7 +4,7 @@ import AuthLayout from './AuthLayout'
 import OTPInput from './OTPInput'
 import { apiRequest, setAccessToken } from '../../api'
 
-export default function OTPVerificationForm() {
+export default function OTPVerificationForm({ onWorkspaceSelected }) {
   const location = useLocation()
   const navigate = useNavigate()
   const registration = location.state
@@ -49,11 +49,12 @@ export default function OTPVerificationForm() {
           password: registration.password,
         },
       })
+      onWorkspaceSelected(null)
       setAccessToken(data.data.accessToken)
       if (data.data.user) {
         sessionStorage.setItem('sprintly-current-user', JSON.stringify(data.data.user))
       }
-      navigate('/workspace-onboarding')
+      navigate('/workspace-onboarding', { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {

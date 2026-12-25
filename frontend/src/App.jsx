@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { WorkspaceContext } from './context/WorkspaceContext'
 import { logoutSession } from './api'
 import { PENDING_INVITE_KEY } from './services/workspace.service'
@@ -13,7 +13,6 @@ import SignUpForm from './components/auth/SignUpForm'
 import OTPVerificationForm from './components/auth/OTPVerificationForm'
 import ForgotPasswordForm from './components/auth/ForgotPasswordForm'
 import WorkspaceOnboardingPage from './components/auth/WorkspaceOnboardingPage'
-import WorkspaceSelectionPage from './components/auth/WorkspaceSelectionPage'
 
 const getSavedWorkspace = () => {
   try {
@@ -29,14 +28,14 @@ function AppRoutes() {
   const [activeWorkspace, setActiveWorkspace] = useState(getSavedWorkspace)
   const navigate = useNavigate()
 
-  const setWorkspace = (workspace) => {
+  const setWorkspace = useCallback((workspace) => {
     setActiveWorkspace(workspace)
     if (workspace) {
       sessionStorage.setItem('sprintly-active-workspace', JSON.stringify(workspace))
     } else {
       sessionStorage.removeItem('sprintly-active-workspace')
     }
-  }
+  }, [])
 
   const switchWorkspace = (workspace) => {
     setWorkspace(workspace)
@@ -71,23 +70,17 @@ function AppRoutes() {
     <WorkspaceContext.Provider value={{ activeWorkspace, switchWorkspace, setWorkspace, logout }}>
     <Routes>
       <Route path="/" element={<Navigate to="/sign-in" replace />} />
-      <Route path="/sign-in" element={<SignInForm />} />
+      <Route path="/sign-in" element={<SignInForm onWorkspaceSelected={setWorkspace} />} />
       <Route path="/sign-up" element={<SignUpForm />} />
-      <Route path="/otp-verification" element={<OTPVerificationForm />} />
+      <Route path="/otp-verification" element={<OTPVerificationForm onWorkspaceSelected={setWorkspace} />} />
       <Route path="/forgot-password" element={<ForgotPasswordForm />} />
       <Route
         path="/workspace-onboarding"
-        element={<WorkspaceOnboardingPage onWorkspaceCreated={setWorkspace} />}
+        element={<WorkspaceOnboardingPage onWorkspaceCreated={setWorkspace} onLogout={logout} />}
       />
       <Route
         path="/workspace-selection"
-        element={
-          <WorkspaceSelectionPage
-            activeWorkspace={activeWorkspace}
-            onSelectWorkspace={setWorkspace}
-            onLogout={logout}
-          />
-        }
+        element={<Navigate to={activeWorkspace ? '/workspace' : '/sign-in'} replace />}
       />
       <Route
         path="/projects"
@@ -98,13 +91,13 @@ function AppRoutes() {
               onNavigate={handleNavigate}
             />
           ) : (
-            <Navigate to="/workspace-selection" replace />
+            <Navigate to="/sign-in" replace />
           )
         }
       />
       <Route
         path="/dashboard"
-        element={activeWorkspace ? <Dashboard key={activeWorkspace.id} activeNav={activeNav} onNavigate={handleNavigate} activeWorkspace={activeWorkspace} /> : <Navigate to="/workspace-selection" replace />}
+        element={activeWorkspace ? <Dashboard key={activeWorkspace.id} activeNav={activeNav} onNavigate={handleNavigate} activeWorkspace={activeWorkspace} /> : <Navigate to="/sign-in" replace />}
       />
       <Route
         path="/my-tasks"
@@ -116,7 +109,7 @@ function AppRoutes() {
               onSelectWorkspace={setWorkspace}
             />
           ) : (
-            <Navigate to="/workspace-selection" replace />
+            <Navigate to="/sign-in" replace />
           )
         }
       />
@@ -129,7 +122,7 @@ function AppRoutes() {
               onNavigate={handleNavigate}
             />
           ) : (
-            <Navigate to="/workspace-selection" replace />
+            <Navigate to="/sign-in" replace />
           )
         }
       />
@@ -139,7 +132,7 @@ function AppRoutes() {
           activeWorkspace ? (
             <Workspace key={activeWorkspace.id} onNavigate={handleNavigate} activeWorkspace={activeWorkspace} />
           ) : (
-            <Navigate to="/workspace-selection" replace />
+            <Navigate to="/sign-in" replace />
           )
         }
       />
