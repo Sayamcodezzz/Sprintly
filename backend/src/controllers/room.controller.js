@@ -29,21 +29,24 @@ const listRooms = async (req, res) => {
       description: true,
       type: true,
       createdAt: true,
+      createdBy: { select: { user: { select: { name: true } } } },
       _count: { select: { members: true } },
     },
     orderBy: [{ createdAt: "asc" }, { name: "asc" }],
   });
 
+  const publicCount = rooms.some((room) => room.type === "PUBLIC")
+    ? await Prisma.workspaceMember.count({ where: { workspaceId } }) : 0;
   return res.status(200).json({
     success: true,
     message: "Workspace rooms fetched successfully.",
-    data: rooms,
+    data: rooms.map((room) => room.type === "PUBLIC" ? { ...room, _count: { members: publicCount } } : room),
   });
 };
 
 const createRoom = async (req, res) => {
   const { workspaceId } = req.params;
-  const { name, description = "", type = "PUBLIC" } = req.body ?? {};
+  const { name, description = "", type = "PUBLIC", memberIds = [] } = req.body ?? {};
   const member = await requireWorkspaceMember(req.user.id, workspaceId);
 
   if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 40) {
@@ -57,6 +60,13 @@ const createRoom = async (req, res) => {
   }
 
   const normalizedName = name.trim().toLowerCase().replace(/^#/, "");
+  if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(normalizedName)) {
+    throw new AppError("Use 2-40 lowercase letters, numbers or hyphens for the room name.", 400);
+  }
+  if (!Array.isArray(memberIds) || memberIds.some((id) => typeof id !== "string" || !id.trim())) {
+    throw new AppError("Invalid workspace member IDs.", 400);
+  }
+  const invitedIds = type === "PRIVATE" ? [...new Set(memberIds.map((id) => id.trim()))].filter((id) => id !== member.id) : [];
   const existing = await Prisma.room.findFirst({
     where: { workspaceId, name: normalizedName },
     select: { id: true },
@@ -64,6 +74,13 @@ const createRoom = async (req, res) => {
   if (existing) throw new AppError("A room with this name already exists.", 409);
 
   const room = await Prisma.$transaction(async (tx) => {
+    const invited = await tx.workspaceMember.findMany({
+      where: { workspaceId, id: { in: invitedIds } },
+      select: { id: true },
+    });
+    if (invited.length !== invitedIds.length) {
+      throw new AppError("One or more selected members do not belong to this workspace.", 400);
+    }
     const created = await tx.room.create({
       data: {
         workspaceId,
@@ -78,13 +95,17 @@ const createRoom = async (req, res) => {
         description: true,
         type: true,
         createdAt: true,
+        createdBy: { select: { user: { select: { name: true } } } },
         _count: { select: { members: true } },
       },
     });
-    await tx.roomMember.create({
-      data: { roomId: created.id, workspaceMemberId: member.id },
+    await tx.roomMember.createMany({
+      data: [member.id, ...invitedIds].map((workspaceMemberId) => ({
+        roomId: created.id, workspaceMemberId,
+      })),
     });
-    return created;
+    const memberCount = type === "PUBLIC" ? await tx.workspaceMember.count({ where: { workspaceId } }) : 1 + invitedIds.length;
+    return { ...created, _count: { members: memberCount } };
   });
 
   return res.status(201).json({
@@ -105,10 +126,10 @@ const renameRoom = async (req, res) => {
 
   const room = await Prisma.room.findFirst({
     where: { id: roomId, workspaceId },
-    select: { id: true, createdByMemberId: true },
+    select: { id: true, createdByMemberId: true, type: true },
   });
   if (!room) throw new AppError("Room not found.", 404);
-  if (room.createdByMemberId !== member.id && member.role !== "OWNER") {
+  if (room.createdByMemberId !== member.id && (room.type !== "PUBLIC" || member.role !== "OWNER")) {
     throw new AppError("Only the room creator or workspace owner can rename this room.", 403);
   }
 
@@ -128,6 +149,7 @@ const renameRoom = async (req, res) => {
       description: true,
       type: true,
       createdAt: true,
+      createdBy: { select: { user: { select: { name: true } } } },
       _count: { select: { members: true } },
     },
   });
@@ -135,8 +157,41 @@ const renameRoom = async (req, res) => {
   return res.status(200).json({
     success: true,
     message: "Room renamed successfully.",
-    data: updated,
+    data: updated.type === "PUBLIC"
+      ? { ...updated, _count: { members: await Prisma.workspaceMember.count({ where: { workspaceId } }) } }
+      : updated,
   });
 };
 
-export default { listRooms, createRoom, renameRoom };
+const listRoomMembers = async (req, res) => {
+  const { workspaceId, roomId } = req.params;
+  const member = await requireWorkspaceMember(req.user.id, workspaceId);
+  const room = await Prisma.room.findFirst({
+    where: { id: roomId, workspaceId },
+    select: { id: true, type: true, createdByMemberId: true },
+  });
+  if (!room) throw new AppError("Room not found.", 404);
+  if (room.type !== "PUBLIC" && room.createdByMemberId !== member.id) {
+    const invited = await Prisma.roomMember.findUnique({
+      where: { roomId_workspaceMemberId: { roomId, workspaceMemberId: member.id } },
+      select: { id: true },
+    });
+    if (!invited) throw new AppError("You do not have access to this room.", 403);
+  }
+  const members = await Prisma.workspaceMember.findMany({
+    where: {
+      workspaceId,
+      ...(room.type === "PUBLIC" ? {} : {
+        OR: [
+          { id: room.createdByMemberId },
+          { roomMemberships: { some: { roomId } } },
+        ],
+      }),
+    },
+    select: { id: true, role: true, user: { select: { id: true, name: true, email: true, avatar: true } } },
+    orderBy: { joinedAt: "asc" },
+  });
+  return res.status(200).json({ success: true, data: members });
+};
+
+export default { listRooms, createRoom, renameRoom, listRoomMembers };

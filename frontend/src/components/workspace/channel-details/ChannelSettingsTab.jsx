@@ -25,25 +25,9 @@ export default function ChannelSettingsTab({
       <section className="channel-settings-group">
         <h3 className="channel-settings-group__title">Channel visibility</h3>
         <p className="channel-settings-group__text">
-          Private channels are only visible to invited members.
+          {channel.type === 'PRIVATE' ? 'Private — only the creator and invited members have access.' : 'Public — all workspace members have access.'}
         </p>
-        <button
-          type="button"
-          className="channel-setting-row"
-          onClick={() => onUpdateDetails({ isPrivate: !details.isPrivate })}
-          aria-pressed={details.isPrivate}
-        >
-          <span className="channel-setting-row__label">
-            <Icon name={details.isPrivate ? 'lock' : 'hash'} size={14} />
-            <span>Private channel</span>
-          </span>
-          <span
-            className={`channel-switch ${details.isPrivate ? 'is-on' : ''}`}
-            aria-hidden="true"
-          >
-            <span />
-          </span>
-        </button>
+        <p className="channel-inline-note">Visibility is set when the channel is created.</p>
       </section>
 
       <section className="channel-settings-group">

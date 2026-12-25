@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import WorkspaceLayout from '../components/workspace/WorkspaceLayout'
 import ChannelDetailsModal from '../components/workspace/channel-details/ChannelDetailsModal'
+import CreateChannelModal from '../components/workspace/CreateChannelModal'
 import { navItems } from '../data/dashboardData'
-import {
-  channelDetailsSeed,
-  createEmptyChannelDetails,
-  members,
-} from '../data/workspaceData'
+import { createEmptyChannelDetails } from '../data/workspaceData'
 import { apiRequest, getAccessToken } from '../api'
 import { createWorkspaceSocket } from '../services/workspace-socket.service'
 import { roomHistoryPath, mergeMessagePages, advanceHistoryPagination } from '../services/message-history.service'
-
-const slugify = (value) =>
-  value.trim().toLowerCase().replace(/^#/, '').replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
 
 const initialsFor = (name = 'User') =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
@@ -44,7 +38,9 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   const [messagesByChat, setMessagesByChat] = useState({})
   const [historyByRoom, setHistoryByRoom] = useState({})
   const [channelDetailsOpen, setChannelDetailsOpen] = useState(false)
-  const [channelDetails, setChannelDetails] = useState(channelDetailsSeed)
+  const [channelDetails, setChannelDetails] = useState({})
+  const [createChannelOpen, setCreateChannelOpen] = useState(false)
+  const [roomMemberState, setRoomMemberState] = useState({ roomId: null, members: [], loading: false, error: '' })
   const [connectionStatus, setConnectionStatus] = useState('connecting')
   const [loadingRooms, setLoadingRooms] = useState(true)
   const [error, setError] = useState('')
@@ -57,9 +53,21 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   const historyStateRef = useRef({})
 
   const activeChannel = channels.find((room) => room.id === activeChannelId) || null
-  const activeDetails = activeChannel
-    ? channelDetails[activeChannel.name] || createEmptyChannelDetails(activeChannel.name)
-    : null
+  const roomMembers = roomMemberState.roomId === activeChannelId ? roomMemberState.members : []
+  const activeDetails = activeChannel ? {
+    ...createEmptyChannelDetails(activeChannel.name),
+    ...channelDetails[activeChannel.name],
+    isPrivate: activeChannel.type === 'PRIVATE',
+    channelId: activeChannel.id,
+    createdAt: new Date(activeChannel.createdAt).toLocaleDateString(),
+    createdBy: activeChannel.createdBy?.user?.name || 'Workspace member',
+    description: channelDetails[activeChannel.name]?.description ?? activeChannel.description ?? '',
+    memberCount: roomMemberState.roomId === activeChannelId && !roomMemberState.loading && !roomMemberState.error
+      ? roomMembers.length : activeChannel._count?.members || 0,
+    memberIds: roomMembers.map((member) => member.id),
+    membersLoading: roomMemberState.roomId !== activeChannelId || roomMemberState.loading,
+    membersError: roomMemberState.roomId === activeChannelId ? roomMemberState.error : '',
+  } : null
   const messages = activeChannel ? messagesByChat[activeChannel.id] || [] : []
   const history = historyByRoom[activeChannelId] || {}
 
@@ -215,30 +223,40 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
     setError('')
   }
 
-  const addChannel = async (rawName) => {
-    const name = slugify(rawName)
-    if (!name || !activeWorkspace?.id) return
-    const existing = channels.find((channel) => channel.name === name)
-    if (existing) {
-      selectChannel(existing.id)
-      return
-    }
-    try {
-      const result = await apiRequest(`/api/workspaces/${activeWorkspace.id}/rooms`, {
-        method: 'POST',
-        authenticated: true,
-        body: { name, type: 'PUBLIC' },
+  // Populate the details panel with real authorized members, never mock data.
+  useEffect(() => {
+    if (!channelDetailsOpen || !activeChannelId) return
+    let current = true
+    setRoomMemberState({ roomId: activeChannelId, members: [], loading: true, error: '' })
+    apiRequest(`/api/workspaces/${activeWorkspace.id}/rooms/${activeChannelId}/members`, { authenticated: true })
+      .then((result) => {
+        if (current) setRoomMemberState({
+          roomId: activeChannelId, loading: false, error: '',
+          members: (result.data || []).map((member) => ({
+            id: member.id,
+            name: member.user?.name || member.user?.email || 'Workspace member',
+            email: member.user?.email || '',
+            initials: initialsFor(member.user?.name || member.user?.email || 'Member'),
+            color: '#7c8cf8',
+          })),
+        })
       })
-      const room = {
-        ...result.data,
-        icon: result.data.type === 'PRIVATE' ? 'lock' : 'hash',
-      }
-      setChannels((current) => [...current, room])
-      setActiveChannelId(room.id)
-      setError('')
-    } catch (err) {
-      setError(err.message || 'Unable to create this channel.')
-    }
+      .catch((err) => {
+        if (current) setRoomMemberState({ roomId: activeChannelId, members: [], loading: false, error: err.message || 'Unable to load channel members.' })
+      })
+    return () => { current = false }
+  }, [activeWorkspace.id, activeChannelId, channelDetailsOpen])
+
+  const addChannel = async (payload) => {
+    const result = await apiRequest(`/api/workspaces/${activeWorkspace.id}/rooms`, {
+      method: 'POST',
+      authenticated: true,
+      body: payload,
+    })
+    const room = { ...result.data, icon: result.data.type === 'PRIVATE' ? 'lock' : 'hash' }
+    setChannels((current) => [...current, room])
+    selectChannel(room.id)
+    setChannelsOpen(false)
   }
 
   const sendMessage = async (text) => {
@@ -307,6 +325,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
 
   const header = useMemo(() => ({
     isDm: false,
+    isPrivate: activeChannel?.type === 'PRIVATE',
     name: activeChannel?.name || (loadingRooms ? 'Loading rooms…' : 'No room selected'),
     description: error || (connectionStatus === 'connected' ? 'Realtime connection active' : `Realtime ${connectionStatus}`),
     memberCount: activeChannel?._count?.members || 0,
@@ -333,7 +352,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
           onQueryChange: setChannelQuery,
           onSelectChannel: selectChannel,
           onSelectDm: () => {},
-          onAddChannel: addChannel,
+          onAddChannel: () => setCreateChannelOpen(true),
           onAddDm: () => {},
           onSeeAllDms: () => {},
         }}
@@ -360,11 +379,13 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
         }}
       />
 
+      {createChannelOpen && <CreateChannelModal workspaceId={activeWorkspace.id} onClose={() => setCreateChannelOpen(false)} onCreate={addChannel} />}
+
       {channelDetailsOpen && activeChannel && activeDetails && (
         <ChannelDetailsModal
           channel={activeChannel}
           details={activeDetails}
-          members={members}
+          members={roomMembers}
           onClose={() => setChannelDetailsOpen(false)}
           onRenameChannel={renameChannel}
           onUpdateDetails={updateChannelDetails}

@@ -6,6 +6,7 @@ import Icon from '../icons/Icon'
  */
 export default function ChatHeader({
   isDm,
+  isPrivate,
   name,
   description,
   memberCount,
@@ -47,7 +48,7 @@ export default function ChatHeader({
             />
           ) : (
             <Icon
-              name="hash"
+              name={isPrivate ? "lock" : "hash"}
               size={19}
               className="chat-header__hash"
               strokeWidth={2}

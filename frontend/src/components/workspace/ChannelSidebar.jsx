@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import Icon from '../icons/Icon'
 import ChannelItem from './ChannelItem'
 import DirectMessages from './DirectMessages'
@@ -23,22 +22,10 @@ export default function ChannelSidebar({
   open = false,
   onClose,
 }) {
-  const [addingChannel, setAddingChannel] = useState(false)
-  const [newChannel, setNewChannel] = useState('')
-
   const normalizedQuery = query.trim().toLowerCase()
   const filteredChannels = channels.filter((channel) =>
     channel.name.toLowerCase().includes(normalizedQuery),
   )
-
-  const submitChannel = (event) => {
-    event.preventDefault()
-    const name = newChannel.trim().replace(/^#/, '')
-    if (!name) return
-    onAddChannel(name)
-    setNewChannel('')
-    setAddingChannel(false)
-  }
 
   return (
     <aside
@@ -77,32 +64,13 @@ export default function ChannelSidebar({
           <button
             type="button"
             className="channel-add channel-add--accent"
-            onClick={() => setAddingChannel((value) => !value)}
+            onClick={onAddChannel}
             aria-label="Add channel"
-            aria-expanded={addingChannel}
+            aria-haspopup="dialog"
           >
             <Icon name="plus" size={13} />
           </button>
         </div>
-
-        {addingChannel && (
-          <form className="channel-new" onSubmit={submitChannel}>
-            <span className="channel-new__hash">#</span>
-            <input
-              autoFocus
-              className="channel-new__input"
-              placeholder="new-channel"
-              value={newChannel}
-              onChange={(event) => setNewChannel(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  setAddingChannel(false)
-                  setNewChannel('')
-                }
-              }}
-            />
-          </form>
-        )}
 
         <ul className="channel-list">
           {filteredChannels.map((channel) => (
