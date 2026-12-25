@@ -50,6 +50,9 @@ export default function OTPVerificationForm() {
         },
       })
       setAccessToken(data.data.accessToken)
+      if (data.data.user) {
+        sessionStorage.setItem('sprintly-current-user', JSON.stringify(data.data.user))
+      }
       navigate('/workspace-onboarding')
     } catch (err) {
       setError(err.message)

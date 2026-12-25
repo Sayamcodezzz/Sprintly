@@ -10,11 +10,24 @@ export default function Sidebar({
   onNavigate,
   open = false,
   onClose,
+  workspace = null,
+  user = null,
+  badgeCounts = {},
+  onSwitchWorkspace,
+  onLogout,
+  promoTitle = 'Build. Track. Grow.',
+  promoText = 'Your productivity companion',
+  promoButtonLabel = 'Upgrade Plan',
 }) {
   const handleNavigate = (id) => {
     onNavigate?.(id)
     onClose?.()
   }
+
+  const workspaceLabel = workspace?.workspaceName || workspace?.name || ''
+  const userName = user?.name || ''
+  const userEmail = user?.email || ''
+  const userInitial = userName ? userName.charAt(0).toUpperCase() : 'U'
 
   return (
     <aside
@@ -38,10 +51,33 @@ export default function Sidebar({
         </button>
       </div>
 
+      {workspaceLabel && (
+        <button
+          type="button"
+          className="sidebar-workspace"
+          onClick={onSwitchWorkspace}
+          title="Switch workspace"
+        >
+          <span className="sidebar-workspace__icon">
+            {workspaceLabel.charAt(0).toUpperCase()}
+          </span>
+          <span className="sidebar-workspace__info">
+            <span className="sidebar-workspace__name">{workspaceLabel}</span>
+            <span className="sidebar-workspace__sub">Workspace</span>
+          </span>
+          <Icon
+            name="chevron-down"
+            size={14}
+            className="sidebar-workspace__chevron"
+          />
+        </button>
+      )}
+
       <nav className="sidebar__nav">
         <ul className="sidebar__list">
           {items.map((item) => {
             const isActive = active === item.id
+            const badge = badgeCounts[item.id]
             return (
               <li key={item.id}>
                 <button
@@ -51,7 +87,16 @@ export default function Sidebar({
                   onClick={() => handleNavigate(item.id)}
                 >
                   <Icon name={item.icon} size={18} className="nav-item__icon" />
-                  <span>{item.label}</span>
+                  <span className="nav-item__label">{item.label}</span>
+                  {badge !== undefined && badge !== null && badge > 0 && (
+                    <span
+                      className={`nav-item__badge ${
+                        item.id === 'workspace' ? 'is-alert' : ''
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  )}
                 </button>
               </li>
             )
@@ -61,14 +106,37 @@ export default function Sidebar({
 
       <div className="upgrade-card">
         <span className="upgrade-card__icon" aria-hidden="true">
-          <Icon name="rocket" size={30} />
+          <Icon name="sparkles" size={26} />
         </span>
-        <h2 className="upgrade-card__title">Build. Track. Grow.</h2>
-        <p className="upgrade-card__text">Your productivity companion</p>
+        <h2 className="upgrade-card__title">{promoTitle}</h2>
+        <p className="upgrade-card__text">{promoText}</p>
         <button type="button" className="upgrade-card__btn">
-          Upgrade Plan
+          {promoButtonLabel}
         </button>
       </div>
+
+      {userName && (
+        <div className="sidebar-user">
+          <span className="sidebar-user__avatar">{userInitial}</span>
+          <div className="sidebar-user__info">
+            <span className="sidebar-user__name">{userName}</span>
+            {userEmail && (
+              <span className="sidebar-user__email">{userEmail}</span>
+            )}
+          </div>
+          {onLogout && (
+            <button
+              type="button"
+              className="sidebar-user__logout"
+              onClick={onLogout}
+              title="Log out"
+              aria-label="Log out"
+            >
+              <Icon name="log-out" size={14} />
+            </button>
+          )}
+        </div>
+      )}
     </aside>
   )
 }
