@@ -2,6 +2,7 @@
 import Prisma from "../config/db.js";
 import crypto from "node:crypto";
 import AppError from "../utils/AppError.js";
+import { ensureWelcomeRoom, recordWelcomeMessage } from "../services/welcome.service.js";
 import {
     requireWorkspaceMember,
     visibleProjectsWhere,
@@ -48,7 +49,9 @@ const createWorkspace = async (req, res) => {
             },
         });
 
-        // 3. Create default general channel
+        // 3. Create a read-only Welcome channel and the regular general channel.
+        const welcomeRoom = await ensureWelcomeRoom(tx, workspace.id, owner.id);
+
         const generalRoom = await tx.room.create({
             data: {
                 name: "general",
@@ -66,7 +69,7 @@ const createWorkspace = async (req, res) => {
             },
         });
 
-        return { workspace, owner, generalRoom };
+        return { workspace, owner, generalRoom, welcomeRoom };
     });
 
     return res.status(201).json({
@@ -372,12 +375,21 @@ const acceptWorkspaceInvite = async (req, res) => {
             data: { acceptedAt: now },
         });
         if (claimed.count !== 1) throw new AppError("Invitation is expired or already used.", 400);
-        const membership = await tx.workspaceMember.upsert({
-            where: { userId_workspaceId: { userId: user.id, workspaceId: invite.workspaceId } },
-            create: { userId: user.id, workspaceId: invite.workspaceId, role: "MEMBER" },
-            update: {},
-            select: { role: true, joinedAt: true, workspace: { select: { id: true, name: true, slug: true } } },
+        // The unique workspace membership prevents duplicate announcements even
+        // when two different invitations for the same user are accepted at once.
+        const inserted = await tx.workspaceMember.createMany({
+            data: [{ userId: user.id, workspaceId: invite.workspaceId, role: "MEMBER" }],
+            skipDuplicates: true,
         });
+        const membership = await tx.workspaceMember.findUniqueOrThrow({
+            where: { userId_workspaceId: { userId: user.id, workspaceId: invite.workspaceId } },
+            select: { id: true, role: true, joinedAt: true, workspace: { select: { id: true, name: true, slug: true } } },
+        });
+        if (inserted.count === 1) {
+            await recordWelcomeMessage(tx, {
+                workspaceId: invite.workspaceId, memberId: membership.id, memberName: user.name,
+            });
+        }
         return {
             id: membership.workspace.id, workspaceName: membership.workspace.name,
             slug: membership.workspace.slug, userName: user.name, role: membership.role, joinedAt: membership.joinedAt,

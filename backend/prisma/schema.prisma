@@ -44,6 +44,10 @@ enum TaskPriority {
   HIGH
 }
 
+enum SystemRoomKind {
+  WELCOME
+}
+
 enum RoomType {
   PUBLIC
   PRIVATE
@@ -204,6 +208,7 @@ model Room {
   name              String?
   description       String?
   type              RoomType @default(PUBLIC)
+  systemKind        SystemRoomKind?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -218,6 +223,7 @@ model Room {
   userId String?
 
   @@index([workspaceId, type])
+  @@unique([workspaceId, systemKind])
 }
 
 model RoomMember {
@@ -238,8 +244,9 @@ model RoomMember {
 model Message {
   id              String @id @default(uuid())
   roomId          String
-  senderId        String
+  senderId        String?
   content         String
+  isSystem        Boolean @default(false)
   clientMessageId String?
 
   editedAt  DateTime?
@@ -247,7 +254,7 @@ model Message {
   createdAt DateTime @default(now())
 
   room   Room            @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  sender WorkspaceMember @relation(fields: [senderId], references: [id])
+  sender WorkspaceMember? @relation(fields: [senderId], references: [id], onDelete: Restrict)
 
   @@unique([senderId, clientMessageId])
   @@index([roomId, createdAt])

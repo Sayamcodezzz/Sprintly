@@ -93,6 +93,7 @@ const getRoomMessages = async (req, res) => {
         select: {
             id: true,
             content: true,
+            isSystem: true,
             createdAt: true,
             editedAt: true,
             deletedAt: true,

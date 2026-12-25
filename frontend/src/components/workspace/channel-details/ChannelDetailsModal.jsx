@@ -107,19 +107,25 @@ export default function ChannelDetailsModal({
           onUpdateDetails={onUpdateDetails}
         />
 
-        <ChannelModalTabs
+        {channel.systemKind !== 'WELCOME' && <ChannelModalTabs
           activeTab={activeTab}
           onChange={setActiveTab}
           memberCount={details.memberCount}
-        />
+        />}
 
         <div
           className="channel-modal__body"
-          role="tabpanel"
+          role={channel.systemKind === 'WELCOME' ? undefined : 'tabpanel'}
           id={`channel-panel-${activeTab}`}
-          aria-labelledby={`channel-tab-${activeTab}`}
+          aria-labelledby={channel.systemKind === 'WELCOME' ? undefined : `channel-tab-${activeTab}`}
         >
-          {renderTab()}
+          {channel.systemKind === 'WELCOME' ? (
+            <div className="channel-tab-panel">
+              <h3>Welcome channel</h3>
+              <p>Public, read-only channel for automatic welcome announcements. All workspace members can read it; no one can post or rename it.</p>
+              <p>{details.memberCount} workspace members</p>
+            </div>
+          ) : renderTab()}
         </div>
       </div>
     </div>

@@ -13,16 +13,17 @@ const initialsFor = (name = 'User') =>
 
 const normalizeMessage = (message) => {
   const sender = message.sender?.user || message.sender || {}
-  const name = sender.name || 'Workspace member'
+  const name = message.isSystem ? 'Sprintly' : sender.name || 'Workspace member'
   const createdAt = message.createdAt ? new Date(message.createdAt) : new Date()
   return {
     id: message.id,
     content: message.content,
+    isSystem: Boolean(message.isSystem),
     author: {
       name,
       initials: initialsFor(name),
-      color: '#7c8cf8',
-      avatar: sender.avatar || null,
+      color: message.isSystem ? '#8b5cf6' : '#7c8cf8',
+      avatar: message.isSystem ? null : sender.avatar || null,
     },
     time: createdAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
     createdAt: createdAt.toISOString(),
@@ -163,7 +164,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
         if (cancelled) return
         const rooms = (result.data || []).map((room) => ({
           ...room,
-          icon: room.type === 'PRIVATE' ? 'lock' : 'hash',
+          icon: room.systemKind === 'WELCOME' ? 'lock' : room.type === 'PRIVATE' ? 'lock' : 'hash',
         }))
         setChannels(rooms)
         setActiveChannelId((current) =>
@@ -260,6 +261,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   }
 
   const sendMessage = async (text) => {
+    if (activeChannel?.systemKind === 'WELCOME') return false
     if (!activeChannel || !socketRef.current?.isConnected()) {
       setError('Realtime chat is connecting. Please try again in a moment.')
       return false
@@ -300,7 +302,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   }
 
   const renameChannel = async (name) => {
-    if (!activeChannel || !activeWorkspace?.id) return
+    if (!activeChannel || !activeWorkspace?.id || activeChannel.systemKind === 'WELCOME') return
     try {
       const result = await apiRequest(
         `/api/workspaces/${activeWorkspace.id}/rooms/${activeChannel.id}`,
@@ -326,8 +328,9 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
   const header = useMemo(() => ({
     isDm: false,
     isPrivate: activeChannel?.type === 'PRIVATE',
+    readOnly: activeChannel?.systemKind === 'WELCOME',
     name: activeChannel?.name || (loadingRooms ? 'Loading rooms…' : 'No room selected'),
-    description: error || (connectionStatus === 'connected' ? 'Realtime connection active' : `Realtime ${connectionStatus}`),
+    description: error || (activeChannel?.systemKind === 'WELCOME' ? 'Automatic member welcome announcements' : connectionStatus === 'connected' ? 'Realtime connection active' : `Realtime ${connectionStatus}`),
     memberCount: activeChannel?._count?.members || 0,
   }), [activeChannel, connectionStatus, error, loadingRooms])
 
@@ -359,6 +362,7 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
         chatProps={{
           header,
           roomId: activeChannelId,
+          readOnly: activeChannel?.systemKind === 'WELCOME',
           messages,
           hasOlder: Boolean(history.hasMore),
           historyLoading: Boolean(history.syncing),
@@ -370,7 +374,9 @@ export default function Workspace({ onNavigate, activeWorkspace }) {
             : history.syncing
               ? 'Loading messages…'
               : activeChannel
-                ? `No messages yet. Start the conversation in #${activeChannel.name}.`
+                ? activeChannel.systemKind === 'WELCOME'
+                  ? 'Welcome announcements will appear here when new members join.'
+                  : `No messages yet. Start the conversation in #${activeChannel.name}.`
                 : 'This workspace does not have any accessible rooms yet.',
           onSend: sendMessage,
           onToggleReaction: () => {},

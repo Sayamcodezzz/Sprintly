@@ -1,5 +1,6 @@
 import Prisma from "../config/db.js";
 import AppError from "../utils/AppError.js";
+import { WELCOME_ROOM_KIND } from "../services/welcome.service.js";
 
 const requireWorkspaceMember = async (userId, workspaceId) => {
   const member = await Prisma.workspaceMember.findUnique({
@@ -28,11 +29,12 @@ const listRooms = async (req, res) => {
       name: true,
       description: true,
       type: true,
+      systemKind: true,
       createdAt: true,
       createdBy: { select: { user: { select: { name: true } } } },
       _count: { select: { members: true } },
     },
-    orderBy: [{ createdAt: "asc" }, { name: "asc" }],
+    orderBy: [{ systemKind: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { name: "asc" }],
   });
 
   const publicCount = rooms.some((room) => room.type === "PUBLIC")
@@ -60,6 +62,7 @@ const createRoom = async (req, res) => {
   }
 
   const normalizedName = name.trim().toLowerCase().replace(/^#/, "");
+  if (normalizedName === "welcome") throw new AppError("Welcome is reserved for the system channel.", 400);
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(normalizedName)) {
     throw new AppError("Use 2-40 lowercase letters, numbers or hyphens for the room name.", 400);
   }
@@ -94,6 +97,7 @@ const createRoom = async (req, res) => {
         name: true,
         description: true,
         type: true,
+        systemKind: true,
         createdAt: true,
         createdBy: { select: { user: { select: { name: true } } } },
         _count: { select: { members: true } },
@@ -126,14 +130,16 @@ const renameRoom = async (req, res) => {
 
   const room = await Prisma.room.findFirst({
     where: { id: roomId, workspaceId },
-    select: { id: true, createdByMemberId: true, type: true },
+    select: { id: true, createdByMemberId: true, type: true, systemKind: true },
   });
   if (!room) throw new AppError("Room not found.", 404);
+  if (room.systemKind === WELCOME_ROOM_KIND) throw new AppError("The Welcome channel cannot be renamed.", 403);
   if (room.createdByMemberId !== member.id && (room.type !== "PUBLIC" || member.role !== "OWNER")) {
     throw new AppError("Only the room creator or workspace owner can rename this room.", 403);
   }
 
   const normalizedName = name.trim().toLowerCase().replace(/^#/, "");
+  if (normalizedName === "welcome") throw new AppError("Welcome is reserved for the system channel.", 400);
   const duplicate = await Prisma.room.findFirst({
     where: { workspaceId, name: normalizedName, NOT: { id: roomId } },
     select: { id: true },
@@ -148,6 +154,7 @@ const renameRoom = async (req, res) => {
       name: true,
       description: true,
       type: true,
+      systemKind: true,
       createdAt: true,
       createdBy: { select: { user: { select: { name: true } } } },
       _count: { select: { members: true } },

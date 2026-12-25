@@ -9,7 +9,7 @@ export const navItems = [
   { id: 'projects', label: 'Projects', icon: 'folder' },
   { id: 'tasks', label: 'My Tasks', icon: 'tasks' },
   { id: 'team', label: 'Team', icon: 'users' },
-  { id: 'workspace', label: 'Workspace', icon: 'message' },
+  { id: 'workspace', label: 'Conversation', icon: 'message' },
   { id: 'reports', label: 'Reports', icon: 'bar-chart' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ]

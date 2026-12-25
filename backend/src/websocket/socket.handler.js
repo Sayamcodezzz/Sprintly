@@ -1,6 +1,7 @@
 
 import { WebSocket } from "ws";
 import Prisma from "../config/db.js";
+import { WELCOME_ROOM_KIND } from "../services/welcome.service.js";
 
 import {
     joinRoom,
@@ -88,6 +89,7 @@ const getAuthorizedRoomMember = async (
         select: {
             id: true,
             type: true,
+            systemKind: true,
             createdByMemberId: true
         }
     });
@@ -329,6 +331,10 @@ const handleSendMessage = async (socket, data) => {
         return;
     }
 
+    if (authorization.room.systemKind === WELCOME_ROOM_KIND) {
+        return sendEvent(socket, "ERROR", { message: "The Welcome channel is read-only. Only automatic announcements are allowed." });
+    }
+
     const { workspaceMember } = authorization;
 
     const messageSelect = {
@@ -336,6 +342,7 @@ const handleSendMessage = async (socket, data) => {
         roomId: true,
         senderId: true,
         content: true,
+        isSystem: true,
         createdAt: true,
         sender: {
             select: {

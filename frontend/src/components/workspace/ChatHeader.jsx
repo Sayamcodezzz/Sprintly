@@ -7,6 +7,7 @@ import Icon from '../icons/Icon'
 export default function ChatHeader({
   isDm,
   isPrivate,
+  readOnly,
   name,
   description,
   memberCount,
@@ -48,7 +49,7 @@ export default function ChatHeader({
             />
           ) : (
             <Icon
-              name={isPrivate ? "lock" : "hash"}
+              name={isPrivate || readOnly ? "lock" : "hash"}
               size={19}
               className="chat-header__hash"
               strokeWidth={2}
@@ -68,6 +69,7 @@ export default function ChatHeader({
               </button>
             )}
           </h1>
+          {readOnly && <span className="welcome-readonly-label">Read-only</span>}
           {!isDm && (
             <span className="chat-header__meta">
               <Icon name="users" size={13} />

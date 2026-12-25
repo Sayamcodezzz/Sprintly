@@ -31,6 +31,7 @@ export default function MessageItem({
       <div className="message__main">
         <header className="message__head">
           <span className="message__author">{message.author.name}</span>
+          {message.isSystem && <span className="welcome-system-label">System</span>}
           <time className="message__time">{message.time}</time>
         </header>
 

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import ChatHeader from './ChatHeader'
 import MessageList from './MessageList'
 import MessageComposer from './MessageComposer'
+import Icon from '../icons/Icon'
 
 const TOP_THRESHOLD = 64
 const BOTTOM_THRESHOLD = 80
@@ -25,6 +26,7 @@ function readViewport(body) {
 export default function ChatArea({
   header,
   roomId,
+  readOnly = false,
   messages,
   emptyLabel,
   hasOlder,
@@ -101,7 +103,12 @@ export default function ChatArea({
         />
       </div>
 
-      <MessageComposer key={roomId} onSend={onSend} />
+      {readOnly ? (
+        <div className="welcome-channel-notice" role="note">
+          <Icon name="lock" size={17} />
+          <span>This channel is read-only. Sprintly automatically welcomes new workspace members here.</span>
+        </div>
+      ) : <MessageComposer key={roomId} onSend={onSend} />}
     </section>
   )
 }
