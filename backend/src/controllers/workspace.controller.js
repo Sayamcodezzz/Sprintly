@@ -365,7 +365,7 @@ const getWorkSpaceOverview = async(req,res)=>{
 
 
     // owner can see all projct
-    if(currentMembership.role="OWNER"){
+    if(currentMembership.role==="OWNER"){
         delete projectFilter.OR;
     }
 

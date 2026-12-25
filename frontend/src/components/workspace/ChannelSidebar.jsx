@@ -122,16 +122,18 @@ export default function ChannelSidebar({
         </ul>
       </section>
 
-      <DirectMessages
-        items={directMessages}
-        activeId={activeDmId}
-        onSelect={(id) => {
-          onSelectDm(id)
-          onClose?.()
-        }}
-        onAdd={onAddDm}
-        onSeeAll={onSeeAllDms}
-      />
+      {directMessages.length > 0 && (
+        <DirectMessages
+          items={directMessages}
+          activeId={activeDmId}
+          onSelect={(id) => {
+            onSelectDm(id)
+            onClose?.()
+          }}
+          onAdd={onAddDm}
+          onSeeAll={onSeeAllDms}
+        />
+      )}
     </aside>
   )
 }

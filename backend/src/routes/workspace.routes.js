@@ -1,25 +1,20 @@
-import {Router } from "express";
+import { Router } from "express";
 import authenticate from "../middleware/auth.middleware.js";
-import workspaceController  from "../controllers/workspace.controller.js";
+import workspaceController from "../controllers/workspace.controller.js";
+import roomController from "../controllers/room.controller.js";
 
 const router = Router();
 
+router.post("/", authenticate, workspaceController.createWorkspace);
+router.get("/", authenticate, workspaceController.getListOfAllWorkSpace);
 
-// create workspace
-router.post("/",authenticate,workspaceController.createWorkspace);
+router.get("/:workspaceId/rooms", authenticate, roomController.listRooms);
+router.post("/:workspaceId/rooms", authenticate, roomController.createRoom);
+router.patch("/:workspaceId/rooms/:roomId", authenticate, roomController.renameRoom);
 
-// list of all workspace user belongs to
-router.get("/",authenticate,workspaceController.getListOfAllWorkSpace);4
+router.get("/:workspaceId/members", authenticate, workspaceController.getWorkspaceMembers);
+router.get("/:workspaceId/projects", authenticate, workspaceController.getWorkSpaceProjects);
+router.get("/:workspaceId/overview", authenticate, workspaceController.getWorkSpaceOverview);
+router.get("/:workspaceId", authenticate, workspaceController.getWorkspaceById);
 
-// list worksapce member 
-router.get("/:workspaceId/members",authenticate,workspaceController.getWorkspaceMembers)
-
-// list visible project details 
-router.get( "/:workspaceId/projects",authenticate,workspaceController.getWorkSpaceProjects);
-
-// worksapce statistics 
-router.get("/:workspaceId/overview",authenticate,workspaceController.getWorkSpaceOverview)
-
-// workspace details 
-router.get("/:workspaceId",authenticate,workspaceController.getWorkspaceById);
-export default router ;
+export default router;
