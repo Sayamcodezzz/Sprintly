@@ -7,7 +7,7 @@ import AppError from "../utils/AppError.js";
  * Rules:
  *  - You must be a workspace member to touch anything in that workspace.
  *  - PUBLIC projects are visible to every workspace member.
- *  - PRIVATE projects are visible only to project members, including owners only if invited.
+ *  - PRIVATE projects are visible to workspace OWNERs and to project members.
  */
 
 // Returns the caller's WorkspaceMember row ({ id, role }) or throws 403.
@@ -26,6 +26,10 @@ export const requireWorkspaceMember = async (userId, workspaceId) => {
 
 // Prisma `where` for "projects in this workspace that this member can see".
 export const visibleProjectsWhere = (workspaceId, membership) => {
+    if (membership.role === "OWNER") {
+        return { workspaceId };
+    }
+
     return {
         workspaceId,
         OR: [
@@ -64,7 +68,7 @@ export const requireProjectAccess = async (userId, projectId) => {
         throw new AppError("Project not found.", 404);
     }
 
-    if (project.visibility === "PRIVATE") {
+    if (project.visibility === "PRIVATE" && membership.role !== "OWNER") {
         const projectMember = await Prisma.projectMember.findUnique({
             where: {
                 projectId_workspaceMemberId: {
@@ -91,7 +95,7 @@ export const canBeAssignedInProject = async (project, workspaceMemberId) => {
     });
 
     if (!member) return false;
-    if (project.visibility === "PUBLIC") return true;
+    if (project.visibility === "PUBLIC" || member.role === "OWNER") return true;
 
     const projectMember = await Prisma.projectMember.findUnique({
         where: {

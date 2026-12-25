@@ -93,6 +93,14 @@ const createTask = async (req, res) => {
         );
     }
 
+    // 7. Only ACTIVE projects accept new tasks
+    if (project.status !== "ACTIVE") {
+        throw new AppError(
+            "Tasks cannot be created in an inactive or completed project.",
+            403
+        );
+    }
+
     // 8. Find current user's project membership
     const projectMembership = await Prisma.projectMember.findUnique({
         where: {
@@ -108,17 +116,9 @@ const createTask = async (req, res) => {
 
     const isWorkspaceOwner = currentMembership.role === "OWNER";
 
-    if (!projectMembership && (project.visibility === "PRIVATE" || !isWorkspaceOwner)) {
+    if (!isWorkspaceOwner && !projectMembership) {
         throw new AppError(
             "You do not have access to this project.",
-            403
-        );
-    }
-
-    // 7. Only ACTIVE projects accept new tasks
-    if (project.status !== "ACTIVE") {
-        throw new AppError(
-            "Tasks cannot be created in an inactive or completed project.",
             403
         );
     }

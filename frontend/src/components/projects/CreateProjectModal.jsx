@@ -277,7 +277,7 @@ export default function CreateProjectModal({
                   ))}
                 </div>
               )}
-              <small className="proj-private-help">You are included automatically. Only you and selected members can access this private project.</small>
+              <small className="proj-private-help">You are included automatically. Selected members and workspace owners can access this private project.</small>
             </div>
           )}
 
