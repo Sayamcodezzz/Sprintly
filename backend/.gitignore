@@ -3,3 +3,15 @@ node_modules
 .env
 
 /src/generated/prisma
+# Database dumps
+*.sql
+!prisma/migrations/**/migration.sql
+*.dump
+*.bak
+*.backup
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx

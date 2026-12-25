@@ -1051,6 +1051,7 @@ const updateProject = async (req, res) => {
  */
 
 const deleteProject = async (req, res) => {
+
     const { projectId } = req.params;
 
     const deletedProject = await Prisma.$transaction(async (tx) => {
@@ -1142,6 +1143,292 @@ const deleteProject = async (req, res) => {
     });
 };
 
+
+/**
+ * Add member in a project
+ * /api/projects/:projectId/members
+ */
+
+
+// Add project member
+const addProjectMember = async (req, res) => {
+    const { projectId } = req.params;
+    const { workspaceMemberId, role = "MEMBER" } = req.body;
+
+    if (!workspaceMemberId || typeof workspaceMemberId !== "string") {
+        throw new AppError("Workspace member ID is required.", 400);
+    }
+
+    if (!["ADMIN", "MEMBER"].includes(role)) {
+        throw new AppError("Role must be ADMIN or MEMBER.", 400);
+    }
+
+    const result = await Prisma.$transaction(async (tx) => {
+        // 1. Find project
+        const project = await tx.project.findUnique({
+            where: { id: projectId },
+            select: {
+                id: true,
+                workspaceId: true,
+            },
+        });
+
+        if (!project) {
+            throw new AppError("Project not found.", 404);
+        }
+
+        // 2. Verify requesting user's workspace membership
+        const requester = await tx.workspaceMember.findUnique({
+            where: {
+                userId_workspaceId: {
+                    userId: req.user.id,
+                    workspaceId: project.workspaceId,
+                },
+            },
+            select: {
+                id: true,
+                role: true,
+            },
+        });
+
+        if (!requester) {
+            throw new AppError(
+                "You are not a member of this workspace.",
+                403
+            );
+        }
+
+        // 3. Only workspace OWNER or project ADMIN can add members
+        if (requester.role !== "OWNER") {
+            const requesterProjectMembership =
+                await tx.projectMember.findUnique({
+                    where: {
+                        projectId_workspaceMemberId: {
+                            projectId,
+                            workspaceMemberId: requester.id,
+                        },
+                    },
+                    select: { role: true },
+                });
+
+            if (
+                !requesterProjectMembership ||
+                requesterProjectMembership.role !== "ADMIN"
+            ) {
+                throw new AppError(
+                    "You are not authorized to manage project members.",
+                    403
+                );
+            }
+        }
+
+        // 4. Verify target member belongs to the same workspace
+        const targetMember = await tx.workspaceMember.findUnique({
+            where: {
+                id: workspaceMemberId,
+            },
+            select: {
+                id: true,
+                workspaceId: true,
+            },
+        });
+
+        if (
+            !targetMember ||
+            targetMember.workspaceId !== project.workspaceId
+        ) {
+            throw new AppError(
+                "The specified member does not belong to this workspace.",
+                404
+            );
+        }
+
+        // 5. Prevent duplicate project membership
+        const existingMembership = await tx.projectMember.findUnique({
+            where: {
+                projectId_workspaceMemberId: {
+                    projectId,
+                    workspaceMemberId,
+                },
+            },
+        });
+
+        if (existingMembership) {
+            throw new AppError(
+                "This member already belongs to the project.",
+                409
+            );
+        }
+
+        // 6. Create project membership
+        return await tx.projectMember.create({
+            data: {
+                projectId,
+                workspaceMemberId,
+                role,
+            },
+            include: {
+                workspaceMember: {
+                    include: {
+                        user: {
+                            select: {
+                                id: true,
+                                name: true,
+                                email: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+    });
+
+    return res.status(201).json({
+        success: true,
+        message: "Project member added successfully.",
+        data: result,
+    });
+};
+
+
+
+
+/**
+ * Delete  member in a project
+ * /api/projects/:projectId/members
+ */
+
+// Delete project member
+const deleteProjectMember = async (req, res) => {
+    const { projectId, workspaceMemberId } = req.params;
+
+    const deletedMembership = await Prisma.$transaction(async (tx) => {
+        // 1. Find project
+        const project = await tx.project.findUnique({
+            where: { id: projectId },
+            select: {
+                id: true,
+                workspaceId: true,
+            },
+        });
+
+        if (!project) {
+            throw new AppError("Project not found.", 404);
+        }
+
+        // 2. Verify requesting user's workspace membership
+        const requester = await tx.workspaceMember.findUnique({
+            where: {
+                userId_workspaceId: {
+                    userId: req.user.id,
+                    workspaceId: project.workspaceId,
+                },
+            },
+            select: {
+                id: true,
+                role: true,
+            },
+        });
+
+        if (!requester) {
+            throw new AppError(
+                "You are not a member of this workspace.",
+                403
+            );
+        }
+
+        // 3. Only workspace OWNER or project ADMIN can remove members
+        if (requester.role !== "OWNER") {
+            const requesterProjectMembership =
+                await tx.projectMember.findUnique({
+                    where: {
+                        projectId_workspaceMemberId: {
+                            projectId,
+                            workspaceMemberId: requester.id,
+                        },
+                    },
+                    select: { role: true },
+                });
+
+            if (
+                !requesterProjectMembership ||
+                requesterProjectMembership.role !== "ADMIN"
+            ) {
+                throw new AppError(
+                    "You are not authorized to manage project members.",
+                    403
+                );
+            }
+        }
+
+        // 4. Find target project membership
+        const targetMembership = await tx.projectMember.findUnique({
+            where: {
+                projectId_workspaceMemberId: {
+                    projectId,
+                    workspaceMemberId,
+                },
+            },
+            select: {
+                id: true,
+                role: true,
+                workspaceMember: {
+                    select: {
+                        user: {
+                            select: {
+                                id: true,
+                                name: true,
+                                email: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (!targetMembership) {
+            throw new AppError(
+                "This member does not belong to the project.",
+                404
+            );
+        }
+
+        // 5. Prevent removal of the last project ADMIN
+        if (targetMembership.role === "ADMIN") {
+            const adminCount = await tx.projectMember.count({
+                where: {
+                    projectId,
+                    role: "ADMIN",
+                },
+            });
+
+            if (adminCount <= 1) {
+                throw new AppError(
+                    "Cannot remove the last project ADMIN. Assign another ADMIN first.",
+                    400
+                );
+            }
+        }
+
+        // 6. Delete membership
+        await tx.projectMember.delete({
+            where: {
+                projectId_workspaceMemberId: {
+                    projectId,
+                    workspaceMemberId,
+                },
+            },
+        });
+
+        return targetMembership;
+    });
+
+    return res.status(200).json({
+        success: true,
+        message: "Project member removed successfully.",
+        data: deletedMembership,
+    });
+};
 
 
 
@@ -1247,6 +1534,11 @@ const deleteTask = async (req, res) => {
         message: "Task deleted successfully",
     });
 };
+
+
+
+
+
 
 
 /**
@@ -1368,6 +1660,8 @@ export default {
     getProjectById,
     getProjectMembers,
     getProjectTasks,
+    addProjectMember,
+    deleteProjectMember,
     getTaskById,
     updateTask,
     deleteProject,

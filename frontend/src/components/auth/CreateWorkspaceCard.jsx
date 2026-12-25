@@ -1,38 +1,30 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { apiRequest } from '../../api'
 
 export default function CreateWorkspaceCard({ onCreate }) {
   const [workspaceName, setWorkspaceName] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const navigate = useNavigate()
 
   const handleCreate = async () => {
-    if (!workspaceName.trim()) return
+    const name = workspaceName.trim()
+    if (name.length < 2) {
+      setError('Workspace name must be at least 2 characters.')
+      return
+    }
 
+    setError('')
     setIsLoading(true)
     try {
-      const response = await fetch('/api/create-workspace', {
+      const response = await apiRequest('/api/workspaces', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ name: workspaceName.trim() }),
+        authenticated: true,
+        body: { name },
       })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        // Successfully created workspace
-        setError('')
-        onCreate()
-      } else {
-        setError(data.message || 'Failed to create workspace')
-        setIsLoading(false)
-      }
-    } catch (error) {
-      console.error('Create workspace failed', error)
-      setError('Failed to create workspace. Please try again.')
+      onCreate?.(response.data?.workspace || response.data)
+    } catch (err) {
+      setError(err.message || 'Failed to create workspace.')
+    } finally {
       setIsLoading(false)
     }
   }
@@ -49,19 +41,19 @@ export default function CreateWorkspaceCard({ onCreate }) {
           className="input-field"
           placeholder="Workspace name"
           value={workspaceName}
-          onChange={(e) => setWorkspaceName(e.target.value)}
+          onChange={(event) => setWorkspaceName(event.target.value)}
           disabled={isLoading}
         />
       </div>
       <button
         type="button"
         className="button-primary create-btn"
-        disabled={isLoading}
+        disabled={isLoading || workspaceName.trim().length < 2}
         onClick={handleCreate}
       >
         {isLoading ? 'Creating...' : 'Create Workspace'}
       </button>
-      {error && <p className="error-message">{error}</p>}
+      {error && <p className="error-message" role="alert">{error}</p>}
     </div>
   )
 }

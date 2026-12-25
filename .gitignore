@@ -1,0 +1,4 @@
+
+# Database backups in repository root
+/*.dump
+/*.sql

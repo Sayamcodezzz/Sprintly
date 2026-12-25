@@ -84,7 +84,7 @@ function AppRoutes() {
       />
       <Route
         path="/dashboard"
-        element={<Dashboard activeNav={activeNav} onNavigate={handleNavigate} />}
+        element={<Dashboard activeNav={activeNav} onNavigate={handleNavigate} activeWorkspace={activeWorkspace} />}
       />
       <Route
         path="/my-tasks"
