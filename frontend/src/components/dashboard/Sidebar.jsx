@@ -1,5 +1,6 @@
 import Icon from '../icons/Icon'
 import WorkspaceMenu from './WorkspaceMenu'
+import { useWorkspace } from '../../context/WorkspaceContext'
 
 /**
  * Fixed navigation rail. On mobile it becomes an off-canvas drawer
@@ -18,6 +19,7 @@ export default function Sidebar({
   promoText = 'Your productivity companion',
   promoButtonLabel = 'Upgrade Plan',
 }) {
+  const { sidebarCollapsed = false, toggleSidebar } = useWorkspace() || {}
   const handleNavigate = (id) => {
     onNavigate?.(id)
     onClose?.()
@@ -29,7 +31,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`sidebar ${open ? 'is-open' : ''}`}
+      className={`sidebar ${open ? 'is-open' : ''} ${sidebarCollapsed ? 'is-collapsed' : ''}`}
       aria-label="Primary navigation"
     >
       <div className="sidebar__top">
@@ -39,6 +41,16 @@ export default function Sidebar({
           </span>
           <span className="brand__name">Sprintly</span>
         </a>
+        <button
+          type="button"
+          className="sidebar__toggle"
+          onClick={toggleSidebar}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <Icon name="panel-left" size={18} />
+        </button>
         <button
           type="button"
           className="sidebar__close"
@@ -60,6 +72,8 @@ export default function Sidebar({
                   type="button"
                   className={`nav-item ${isActive ? 'is-active' : ''}`}
                   aria-current={isActive ? 'page' : undefined}
+                  aria-label={item.label}
+                  title={item.label}
                   onClick={() => handleNavigate(item.id)}
                 >
                   <Icon name={item.icon} size={18} className="nav-item__icon" />

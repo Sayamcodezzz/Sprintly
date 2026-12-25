@@ -26,7 +26,16 @@ function AppRoutes() {
   const { pathname } = useLocation()
   const activeNav = ({ '/dashboard': 'home', '/my-tasks': 'tasks', '/projects': 'projects', '/team': 'team', '/workspace': 'workspace' })[pathname] || 'home'
   const [activeWorkspace, setActiveWorkspace] = useState(getSavedWorkspace)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('sprintly-sidebar-collapsed') === 'true' } catch { return false }
+  })
   const navigate = useNavigate()
+
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed
+    setSidebarCollapsed(next)
+    try { localStorage.setItem('sprintly-sidebar-collapsed', String(next)) } catch { /* preferences may be unavailable */ }
+  }
 
   const setWorkspace = useCallback((workspace) => {
     setActiveWorkspace(workspace)
@@ -67,7 +76,7 @@ function AppRoutes() {
   }
 
   return (
-    <WorkspaceContext.Provider value={{ activeWorkspace, switchWorkspace, setWorkspace, logout }}>
+    <WorkspaceContext.Provider value={{ activeWorkspace, switchWorkspace, setWorkspace, logout, sidebarCollapsed, toggleSidebar }}>
     <Routes>
       <Route path="/" element={<Navigate to="/sign-in" replace />} />
       <Route path="/sign-in" element={<SignInForm onWorkspaceSelected={setWorkspace} />} />

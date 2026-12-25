@@ -6,7 +6,7 @@
    Shell
    -------------------------------------------------------------------------- */
 .workspace-shell {
-  grid-template-columns: var(--sidebar-width) 252px minmax(0, 1fr);
+  grid-template-columns: auto 252px minmax(0, 1fr);
   height: calc(100vh - 32px);
   min-height: 0;
 }
@@ -1018,14 +1018,14 @@
    -------------------------------------------------------------------------- */
 @media (max-width: 1360px) {
   .workspace-shell {
-    grid-template-columns: var(--sidebar-width) 236px minmax(0, 1fr);
+    grid-template-columns: auto 236px minmax(0, 1fr);
   }
 }
 
 /* Members panel becomes a drawer before the layout gets cramped */
 @media (max-width: 1180px) {
   .workspace-shell {
-    grid-template-columns: var(--sidebar-width) 232px minmax(0, 1fr);
+    grid-template-columns: auto 232px minmax(0, 1fr);
   }
 
   .members-panel {

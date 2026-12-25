@@ -3,6 +3,12 @@
  * Every icon is drawn on a 24x24 grid and inherits `currentColor`.
  */
 const icons = {
+  'panel-left': (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M9 4v16" />
+    </>
+  ),
   home: (
     <>
       <path d="M3 10.5 12 3l9 7.5" />
