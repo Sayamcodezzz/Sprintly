@@ -22,7 +22,6 @@ export const createWorkspaceSocket = ({ token, onEvent, onStatus }) => {
     socket = new WebSocket(WS_URL)
 
     socket.addEventListener('open', () => {
-      reconnectDelay = 1000
       socket.send(JSON.stringify({ event: 'AUTH', data: { accessToken: token } }))
     })
 
@@ -36,10 +35,9 @@ export const createWorkspaceSocket = ({ token, onEvent, onStatus }) => {
 
       if (payload.event === 'AUTH_SUCCESS') {
         authenticated = true
+        reconnectDelay = 1000
         onStatus?.('connected')
         if (activeRoom) emit('JOIN_ROOM', activeRoom)
-      } else if (payload.event === 'ERROR') {
-        onEvent?.(payload)
       }
 
       onEvent?.(payload)
