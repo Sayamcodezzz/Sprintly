@@ -14,8 +14,8 @@ export default function MessageComposer({ onSend, placeholder = 'Type a message.
     event.preventDefault()
     const text = value.trim()
     if (!text) return
-    onSend(text)
-    setValue('')
+    // Keep the draft if the realtime connection is unavailable.
+    if (onSend(text) !== false) setValue('')
   }
 
   const insertAtCursor = (text) => {
@@ -44,15 +44,11 @@ export default function MessageComposer({ onSend, placeholder = 'Type a message.
     const start = input.selectionStart ?? value.length
     const end = input.selectionEnd ?? value.length
     const selected = value.slice(start, end)
-    const next =
-      value.slice(0, start) + marker + selected + marker + value.slice(end)
+    const next = value.slice(0, start) + marker + selected + marker + value.slice(end)
     setValue(next)
     requestAnimationFrame(() => {
       input.focus()
-      input.setSelectionRange(
-        start + marker.length,
-        start + marker.length + selected.length,
-      )
+      input.setSelectionRange(start + marker.length, start + marker.length + selected.length)
     })
   }
 
@@ -60,14 +56,9 @@ export default function MessageComposer({ onSend, placeholder = 'Type a message.
     <form className="composer" onSubmit={submit}>
       <div className={`composer__box ${expanded ? 'is-expanded' : ''}`}>
         <div className="composer__row">
-          <button
-            type="button"
-            className="composer__tool"
-            aria-label="Attach a file"
-          >
+          <button type="button" className="composer__tool" aria-label="Attach a file">
             <Icon name="paperclip" size={16} />
           </button>
-
           <input
             ref={inputRef}
             type="text"
@@ -77,70 +68,25 @@ export default function MessageComposer({ onSend, placeholder = 'Type a message.
             onChange={(event) => setValue(event.target.value)}
             aria-label="Message"
           />
-
           <div className="composer__actions">
-            <button
-              type="button"
-              className="composer__tool"
-              onClick={() => insertAtCursor('😊')}
-              aria-label="Insert emoji"
-            >
+            <button type="button" className="composer__tool" onClick={() => insertAtCursor('😊')} aria-label="Insert emoji">
               <Icon name="smile" size={16} />
             </button>
-            <button
-              type="button"
-              className="composer__tool"
-              onClick={() => insertAtCursor('@')}
-              aria-label="Mention someone"
-            >
+            <button type="button" className="composer__tool" onClick={() => insertAtCursor('@')} aria-label="Mention someone">
               <Icon name="at-sign" size={16} />
             </button>
-            <button
-              type="submit"
-              className="composer__send"
-              aria-label="Send message"
-              disabled={!value.trim()}
-            >
+            <button type="submit" className="composer__send" aria-label="Send message" disabled={!value.trim()}>
               <Icon name="send" size={15} />
             </button>
           </div>
         </div>
-
         <div className="composer__footer">
           <div className="composer__format">
-            <button
-              type="button"
-              className="composer__format-btn"
-              onClick={() => wrapSelection('**')}
-              aria-label="Bold"
-            >
-              <Icon name="bold" size={13} />
-            </button>
-            <button
-              type="button"
-              className="composer__format-btn"
-              onClick={() => wrapSelection('_')}
-              aria-label="Italic"
-            >
-              <Icon name="italic" size={13} />
-            </button>
-            <button
-              type="button"
-              className="composer__format-btn"
-              onClick={() => wrapSelection('`')}
-              aria-label="Code"
-            >
-              <Icon name="code" size={13} />
-            </button>
-            <button
-              type="button"
-              className="composer__format-btn"
-              aria-label="More formatting"
-            >
-              <Icon name="more-horizontal" size={13} />
-            </button>
+            <button type="button" className="composer__format-btn" onClick={() => wrapSelection('**')} aria-label="Bold"><Icon name="bold" size={13} /></button>
+            <button type="button" className="composer__format-btn" onClick={() => wrapSelection('_')} aria-label="Italic"><Icon name="italic" size={13} /></button>
+            <button type="button" className="composer__format-btn" onClick={() => wrapSelection('`')} aria-label="Code"><Icon name="code" size={13} /></button>
+            <button type="button" className="composer__format-btn" aria-label="More formatting"><Icon name="more-horizontal" size={13} /></button>
           </div>
-
           <button
             type="button"
             className={`composer__expand ${expanded ? 'is-active' : ''}`}
