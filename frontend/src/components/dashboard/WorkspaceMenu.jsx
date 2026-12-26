@@ -24,11 +24,11 @@ function WorkspaceIdentity({ workspace, selected = false }) {
 
 function WorkspaceActionDialog({ mode, workspace, onClose, onRename }) {
   const [name, setName] = useState(label(workspace))
-  const [email, setEmail] = useState('')
+  const initialRequest = useRef(null)
   const [link, setLink] = useState('')
   const [expires, setExpires] = useState('')
   const [copied, setCopied] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(mode === 'invite' && workspace.role === 'OWNER')
   const [error, setError] = useState('')
   const id = useId()
   const owner = workspace.role === 'OWNER'
@@ -39,6 +39,28 @@ function WorkspaceActionDialog({ mode, workspace, onClose, onRename }) {
     return () => window.removeEventListener('keydown', listener)
   }, [loading, onClose])
 
+  const displayInvite = (response) => {
+    const url = new URL('/workspace-selection', window.location.origin)
+    url.searchParams.set('invite', response.data.token)
+    setLink(url.toString())
+    setExpires(new Date(response.data.expiresAt).toLocaleDateString())
+  }
+
+  useEffect(() => {
+    if (!invite || !owner) return
+    let cancelled = false
+    // Reuse the promise during React StrictMode's effect replay.
+    if (!initialRequest.current) initialRequest.current = createWorkspaceInvite(workspace.id)
+    initialRequest.current.then((response) => {
+      if (!cancelled) displayInvite(response)
+    }).catch((err) => {
+      if (!cancelled) setError(err.message || 'Unable to generate an invitation.')
+    }).finally(() => {
+      if (!cancelled) setLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [invite, owner, workspace.id])
+
   const submit = async (event) => {
     event.preventDefault()
     if (!owner || loading) return
@@ -46,11 +68,7 @@ function WorkspaceActionDialog({ mode, workspace, onClose, onRename }) {
     setLoading(true)
     try {
       if (invite) {
-        const response = await createWorkspaceInvite(workspace.id, email.trim())
-        const url = new URL('/workspace-onboarding', window.location.origin)
-        url.searchParams.set('invite', response.data.token)
-        setLink(url.toString())
-        setExpires(new Date(response.data.expiresAt).toLocaleDateString())
+        displayInvite(await createWorkspaceInvite(workspace.id))
       } else {
         const response = await apiRequest(`/api/workspaces/${encodeURIComponent(workspace.id)}`, {
           authenticated: true, method: 'PATCH', body: { name: name.trim() },
@@ -85,12 +103,8 @@ function WorkspaceActionDialog({ mode, workspace, onClose, onRename }) {
         <form className="proj-modal__form" onSubmit={submit}>
           {invite ? (
             <>
-              <label className="proj-field"><span className="proj-field__label">Invitee email</span>
-                <input className="proj-field__input" type="email" autoFocus required maxLength={254} value={email} onChange={(event) => {
-                  setEmail(event.target.value); setLink(''); setCopied(false)
-                }} disabled={loading || !owner} placeholder="teammate@example.com" />
-              </label>
-              <p className="workspace-menu__help">Creates a single-use link for this verified email. It expires in 7 days. Share the generated link with your teammate.</p>
+              <p className="workspace-menu__help">Share this single-use invitation with your teammate. It expires after 7 days and can be accepted by a verified Sprintly account.</p>
+              {loading && <p className="workspace-menu__help" role="status">Generating invitation link…</p>}
               {link && <div className="proj-field">
                 <label className="proj-field__label" htmlFor={id + '-link'}>Invitation link</label>
                 <input className="proj-field__input" id={id + '-link'} readOnly value={link} onFocus={(event) => event.target.select()} />
@@ -110,7 +124,7 @@ function WorkspaceActionDialog({ mode, workspace, onClose, onRename }) {
           {error && <p className="proj-modal__error" role="alert">{error}</p>}
           <div className="proj-modal__actions">
             <button type="button" className="btn proj-btn-secondary" onClick={onClose} disabled={loading}>{link ? 'Done' : 'Close'}</button>
-            {owner && (!invite || !link) && <button type="submit" className="btn proj-btn-primary" disabled={loading || (invite ? !email.trim() : name.trim().length < 2)}>{loading ? 'Working…' : invite ? 'Generate invite link' : 'Save changes'}</button>}
+            {owner && (!invite || !link) && <button type="submit" className="btn proj-btn-primary" disabled={loading || (!invite && name.trim().length < 2)}>{loading ? 'Working…' : invite ? 'Retry generating link' : 'Save changes'}</button>}
           </div>
         </form>
       </section>

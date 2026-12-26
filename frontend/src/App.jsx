@@ -13,6 +13,7 @@ import SignUpForm from './components/auth/SignUpForm'
 import OTPVerificationForm from './components/auth/OTPVerificationForm'
 import ForgotPasswordForm from './components/auth/ForgotPasswordForm'
 import WorkspaceOnboardingPage from './components/auth/WorkspaceOnboardingPage'
+import WorkspaceSelectionPage from './components/auth/WorkspaceSelectionPage'
 
 const getSavedWorkspace = () => {
   try {
@@ -89,7 +90,7 @@ function AppRoutes() {
       />
       <Route
         path="/workspace-selection"
-        element={<Navigate to={activeWorkspace ? '/workspace' : '/sign-in'} replace />}
+        element={<WorkspaceSelectionPage onWorkspaceSelected={setWorkspace} onLogout={logout} />}
       />
       <Route
         path="/projects"

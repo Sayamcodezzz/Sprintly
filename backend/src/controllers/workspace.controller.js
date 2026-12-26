@@ -323,20 +323,24 @@ const updateWorkspace = async (req, res) => {
     return res.status(200).json({ success: true, data: workspace });
 };
 
-// Invitations are email-bound, single use and expiring. Only the hash is stored.
+// Single-use invitations expire after seven days; only the hash is stored.
+// Optional email binding remains supported for existing integrations.
 const createWorkspaceInvite = async (req, res) => {
     const { workspaceId } = req.params;
     const membership = await requireWorkspaceMember(req.user.id, workspaceId);
     if (membership.role !== "OWNER") throw new AppError("Only workspace owners can invite members.", 403);
-    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new AppError("Enter a valid invitation email address.", 400);
+    const suppliedEmail = req.body?.email;
+    const email = suppliedEmail == null ? null : typeof suppliedEmail === "string" ? suppliedEmail.trim().toLowerCase() : "";
+    if (email !== null) {
+        if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            throw new AppError("Enter a valid invitation email address.", 400);
+        }
+        const existing = await Prisma.workspaceMember.findFirst({
+            where: { workspaceId, user: { email: { equals: email, mode: "insensitive" } } },
+            select: { id: true },
+        });
+        if (existing) throw new AppError("This user already belongs to the workspace.", 409);
     }
-    const existing = await Prisma.workspaceMember.findFirst({
-        where: { workspaceId, user: { email: { equals: email, mode: "insensitive" } } },
-        select: { id: true },
-    });
-    if (existing) throw new AppError("This user already belongs to the workspace.", 409);
     const token = crypto.randomBytes(32).toString("hex");
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -366,7 +370,7 @@ const acceptWorkspaceInvite = async (req, res) => {
         if (!invite || invite.acceptedAt || invite.revokedAt || invite.expiresAt <= now) {
             throw new AppError("Invitation is invalid, expired or already used.", 400);
         }
-        if (!invite.email || invite.email.toLowerCase() !== user.email.toLowerCase()) {
+        if (invite.email && invite.email.toLowerCase() !== user.email.toLowerCase()) {
             throw new AppError("Sign in with the email address the invitation was sent to.", 403);
         }
         // Conditional update protects against two concurrent acceptance requests.
@@ -381,15 +385,14 @@ const acceptWorkspaceInvite = async (req, res) => {
             data: [{ userId: user.id, workspaceId: invite.workspaceId, role: "MEMBER" }],
             skipDuplicates: true,
         });
+        if (inserted.count !== 1) throw new AppError("You already belong to this workspace.", 409);
         const membership = await tx.workspaceMember.findUniqueOrThrow({
             where: { userId_workspaceId: { userId: user.id, workspaceId: invite.workspaceId } },
             select: { id: true, role: true, joinedAt: true, workspace: { select: { id: true, name: true, slug: true } } },
         });
-        if (inserted.count === 1) {
-            await recordWelcomeMessage(tx, {
-                workspaceId: invite.workspaceId, memberId: membership.id, memberName: user.name,
-            });
-        }
+        await recordWelcomeMessage(tx, {
+            workspaceId: invite.workspaceId, memberId: membership.id, memberName: user.name,
+        });
         return {
             id: membership.workspace.id, workspaceName: membership.workspace.name,
             slug: membership.workspace.slug, userName: user.name, role: membership.role, joinedAt: membership.joinedAt,

@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import AuthLayout from './AuthLayout'
 import AuthInput from './AuthInput'
 import { apiRequest, setAccessToken } from '../../api'
-import { PENDING_INVITE_KEY } from '../../services/workspace.service'
 
 export default function SignInForm({ onWorkspaceSelected }) {
   const [email, setEmail] = useState('')
@@ -38,16 +37,7 @@ export default function SignInForm({ onWorkspaceSelected }) {
       } else {
         sessionStorage.removeItem('sprintly-current-user')
       }
-      const response = await apiRequest('/api/workspaces', { authenticated: true })
-      const workspaces = response.data
-      if (!Array.isArray(workspaces)) throw new Error('Unable to load workspace memberships.')
-      if (sessionStorage.getItem(PENDING_INVITE_KEY) || workspaces.length === 0) {
-        // Invitations and incomplete registration are the only onboarding cases.
-        navigate('/workspace-onboarding', { replace: true })
-      } else {
-        onWorkspaceSelected(workspaces[0])
-        navigate('/workspace', { replace: true })
-      }
+      navigate('/workspace-selection', { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {

@@ -428,3 +428,16 @@
     gap: 6px;
   }
 }
+
+.auth-panel-content--wide { width: min(520px, 100%); }
+.auth-panel-content--wide .workspace-selection,
+.auth-panel-content--wide .onboarding-options { width: 100%; max-width: 100%; }
+.workspace-selection-heading { font-size: 14px; color: #dbeafe; font-weight: 600; }
+.workspace-card-details strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.workspace-enter { flex-shrink: 0; }
+.workspace-horizontal-card:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+.workspace-join-section { border-top: 1px solid #334155; margin-top: 10px; padding-top: 16px; }
+.workspace-join-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; color: #a5b4fc; padding: 2px 0 10px; text-align: left; }
+.workspace-join-toggle:hover:not(:disabled) { color: #dbeafe; }
+.workspace-join-toggle:focus-visible { outline: 2px solid #818cf8; outline-offset: 3px; }
+.workspace-join-section .auth-form { gap: 10px; }

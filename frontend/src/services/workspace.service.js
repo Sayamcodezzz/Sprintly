@@ -12,9 +12,9 @@ export function parseInviteToken(input) {
   throw new Error('Enter a valid Sprintly invitation link.')
 }
 
-export function createWorkspaceInvite(workspaceId, email) {
+export function createWorkspaceInvite(workspaceId) {
   return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invitations`, {
-    method: 'POST', authenticated: true, body: { email },
+    method: 'POST', authenticated: true, body: {},
   })
 }
 
