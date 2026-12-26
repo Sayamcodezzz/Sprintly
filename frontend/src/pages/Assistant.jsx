@@ -45,7 +45,6 @@ export default function Assistant({ activeWorkspace, onNavigate }) {
           </header>
           <div className="assistant-stage">
             <section className="assistant-content" aria-labelledby="assistant-greeting">
-              <span className="assistant-mark" aria-hidden="true"><Icon name="sparkles" size={30} /></span>
               <h1 id="assistant-greeting">{greeting}, {name}</h1>
               <p className="assistant-intro">What would you like to work on today?</p>
               <form className="assistant-composer" onSubmit={submit}>
