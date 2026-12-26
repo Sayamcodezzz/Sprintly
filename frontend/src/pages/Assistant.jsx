@@ -46,18 +46,16 @@ export default function Assistant({ activeWorkspace, onNavigate }) {
           <div className="assistant-stage">
             <section className="assistant-content" aria-labelledby="assistant-greeting">
               <h1 id="assistant-greeting">{greeting}, {name}</h1>
-              <p className="assistant-intro">What would you like to work on today?</p>
               <form className="assistant-composer" onSubmit={submit}>
-                <label className="assistant-label" htmlFor="assistant-prompt">Your prompt</label>
-                <textarea id="assistant-prompt" rows={2} placeholder="Ask anything about your work…"
+                <textarea id="assistant-prompt" aria-label="Your prompt" rows={2} placeholder="How can I help you today?"
                   value={prompt} onChange={(event) => { setPrompt(event.target.value); setNotice('') }} />
                 <div className="assistant-composer-footer">
-                  <span>Preview · AI not connected</span>
                   <button type="submit" className="assistant-send" disabled={!prompt.trim()} aria-label="Send prompt" title="Send prompt">
                     <Icon name="arrow-right" size={19} />
                   </button>
                 </div>
               </form>
+              <div className="assistant-preview">Assistant preview · AI not connected</div>
               {notice && <p className="assistant-notice" role="status">{notice}</p>}
             </section>
           </div>
