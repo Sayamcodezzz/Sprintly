@@ -41,13 +41,13 @@
 }
 .assistant-intro { color: var(--text-muted); margin: 10px 0 30px; font-size: 14px; }
 .assistant-composer {
-  width: min(100%, 540px);
+  width: min(100%, 680px);
   margin-inline: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  padding: 17px 18px 12px;
+  padding: 12px 18px 10px;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-radius: 18px;
@@ -67,7 +67,7 @@
 .assistant-composer textarea {
   display: block;
   width: 100%;
-  min-height: 70px;
+  min-height: 40px;
   max-height: 250px;
   resize: vertical;
   font: inherit;

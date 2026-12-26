@@ -49,7 +49,7 @@ export default function Assistant({ activeWorkspace, onNavigate }) {
               <p className="assistant-intro">What would you like to work on today?</p>
               <form className="assistant-composer" onSubmit={submit}>
                 <label className="assistant-label" htmlFor="assistant-prompt">Your prompt</label>
-                <textarea id="assistant-prompt" rows={3} placeholder="Ask anything about your work…"
+                <textarea id="assistant-prompt" rows={2} placeholder="Ask anything about your work…"
                   value={prompt} onChange={(event) => { setPrompt(event.target.value); setNotice('') }} />
                 <div className="assistant-composer-footer">
                   <span>Preview · AI not connected</span>
