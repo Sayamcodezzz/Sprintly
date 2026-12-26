@@ -10,6 +10,7 @@ import './styles/auth.css'
 import './styles/tasks.css'
 import './styles/team.css'
 import './styles/projects.css'
+import './styles/assistant.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -4,6 +4,7 @@ import { logoutSession } from './api'
 import { PENDING_INVITE_KEY } from './services/workspace.service'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard'
+import Assistant from './pages/Assistant'
 import Workspace from './pages/Workspace'
 import MyTasks from './pages/MyTasks'
 import Team from './pages/Team'
@@ -25,7 +26,7 @@ const getSavedWorkspace = () => {
 
 function AppRoutes() {
   const { pathname } = useLocation()
-  const activeNav = ({ '/dashboard': 'home', '/my-tasks': 'tasks', '/projects': 'projects', '/team': 'team', '/workspace': 'workspace' })[pathname] || 'home'
+  const activeNav = ({ '/dashboard': 'home', '/assistant': 'assistant', '/my-tasks': 'tasks', '/projects': 'projects', '/team': 'team', '/workspace': 'workspace' })[pathname] || 'home'
   const [activeWorkspace, setActiveWorkspace] = useState(getSavedWorkspace)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('sprintly-sidebar-collapsed') === 'true' } catch { return false }
@@ -63,7 +64,9 @@ function AppRoutes() {
   }
 
   const handleNavigate = (navId) => {
-    if (navId === 'tasks') {
+    if (navId === 'assistant') {
+      navigate('/assistant')
+    } else if (navId === 'tasks') {
       navigate('/my-tasks')
     } else if (navId === 'team') {
       navigate('/team')
@@ -91,6 +94,12 @@ function AppRoutes() {
       <Route
         path="/workspace-selection"
         element={<WorkspaceSelectionPage onWorkspaceSelected={setWorkspace} onLogout={logout} />}
+      />
+      <Route
+        path="/assistant"
+        element={activeWorkspace ? (
+          <Assistant key={activeWorkspace.id} activeWorkspace={activeWorkspace} onNavigate={handleNavigate} />
+        ) : <Navigate to="/sign-in" replace />}
       />
       <Route
         path="/projects"

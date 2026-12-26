@@ -6,6 +6,7 @@ export const currentUser = {
 
 export const navItems = [
   { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'assistant', label: 'Assistant', icon: 'sparkles' },
   { id: 'projects', label: 'Projects', icon: 'folder' },
   { id: 'tasks', label: 'My Tasks', icon: 'tasks' },
   { id: 'team', label: 'Team', icon: 'users' },
