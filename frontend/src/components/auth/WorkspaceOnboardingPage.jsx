@@ -58,7 +58,7 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated, onLogout }
   const canCreate = membershipState.status === 'ready' && membershipState.workspaces.length === 0
 
   const createWorkspace = async () => {
-    if (!canCreate || loading) return
+    if (!canCreate || choice !== 'create' || loading) return
     setError('')
     if (workspaceName.trim().length < 2) {
       setError('Workspace name must be at least 2 characters.')
@@ -82,7 +82,7 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated, onLogout }
   }
 
   const joinWorkspace = async () => {
-    if (membershipState.status !== 'ready' || loading) return
+    if (membershipState.status !== 'ready' || choice !== 'join' || loading) return
     setError('')
     setLoading('join')
     try {
@@ -97,6 +97,15 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated, onLogout }
     } finally {
       setLoading('')
     }
+  }
+
+  const cancelChoice = () => {
+    if (loading) return
+    setChoice('')
+    setError('')
+    setInviteLink('')
+    setWorkspaceName('')
+    sessionStorage.removeItem(PENDING_INVITE_KEY)
   }
 
   const logout = async () => {
@@ -121,26 +130,27 @@ export default function WorkspaceOnboardingPage({ onWorkspaceCreated, onLogout }
       {membershipState.status === 'error' && <button type="button" className="auth-button-secondary" onClick={() => { setError(''); setRetry((value) => value + 1) }}>Retry</button>}
       {membershipState.status === 'ready' && (
         <div className="onboarding-options">
-          <section className="workspace-option-card">
+          <section className={`workspace-option-card${choice === 'create' ? ' is-disabled' : ''}`} aria-disabled={choice === 'create'}>
             <h2>Join a Workspace</h2>
             <p>Have an invitation link? Enter it below to join your team.</p>
             {choice === 'join' ? <>
               <AuthInput label="Invitation link" placeholder="Enter invitation link" value={inviteLink} onChange={(event) => setInviteLink(event.target.value)} disabled={!!loading} />
               <button type="button" className="auth-button-full" onClick={joinWorkspace} disabled={!inviteLink.trim() || !!loading}>{loading === 'join' ? 'Joining...' : 'Join Workspace'}</button>
-            </> : <button type="button" className="auth-button-full" disabled={!!loading} onClick={() => { setChoice('join'); setError('') }}>Join Workspace</button>}
+            </> : <button type="button" className="auth-button-full" disabled={!!loading || choice === 'create'} onClick={() => { setChoice('join'); setError('') }}>Join Workspace</button>}
           </section>
-          {canCreate && <section className="workspace-option-card">
+          {canCreate && <section className={`workspace-option-card${choice === 'join' ? ' is-disabled' : ''}`} aria-disabled={choice === 'join'}>
             <h2>Create a Workspace</h2>
             <p>Start a new collaborative space for your team.</p>
             {choice === 'create' ? <>
               <AuthInput label="Workspace name" placeholder="Workspace name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} disabled={!!loading} />
               <button type="button" className="auth-button-full" onClick={createWorkspace} disabled={!!loading || workspaceName.trim().length < 2}>{loading === 'create' ? 'Creating...' : 'Create Workspace'}</button>
-            </> : <button type="button" className="auth-button-full" disabled={!!loading} onClick={() => { setChoice('create'); setError('') }}>Create Workspace</button>}
+            </> : <button type="button" className="auth-button-full" disabled={!!loading || choice === 'join'} onClick={() => { setChoice('create'); setError('') }}>Create Workspace</button>}
           </section>}
         </div>
       )}
       {error && <p className="auth-error auth-form-error" role="alert">{error}</p>}
       <div className="auth-footer-links">
+        {choice && membershipState.status === 'ready' && <button type="button" className="auth-text-button onboarding-cancel" onClick={cancelChoice} disabled={!!loading}>Cancel selection</button>}
         <button type="button" className="auth-text-button" onClick={logout} disabled={!!loading || membershipState.status === 'loading'}>{loading === 'logout' ? 'Logging out…' : 'Log out'}</button>
       </div>
     </AuthLayout>

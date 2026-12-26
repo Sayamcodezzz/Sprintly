@@ -441,3 +441,9 @@
 .workspace-join-toggle:hover:not(:disabled) { color: #dbeafe; }
 .workspace-join-toggle:focus-visible { outline: 2px solid #818cf8; outline-offset: 3px; }
 .workspace-join-section .auth-form { gap: 10px; }
+
+.workspace-option-card.is-disabled { opacity: .45; }
+.workspace-option-card.is-disabled .auth-button-full { opacity: 1; cursor: not-allowed; }
+.onboarding-cancel { color: #a5b4fc; margin-right: 12px; }
+.onboarding-cancel:hover:not(:disabled) { text-decoration: underline; }
+.onboarding-cancel:disabled { opacity: .5; cursor: not-allowed; }
